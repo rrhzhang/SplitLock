@@ -24,7 +24,7 @@
 
 | Wallet | Needs (demo amounts) |
 |---|---|
-| Deployer | deployment gas: ~2.5M gas with the optimizer on (about 3.9M with it off) |
+| Deployer | deployment gas: ~2.8M gas with the optimizer on (about 4.3M with it off) |
 | Heather | 0.004 deposit + gas |
 | Ronald | 0.005 (0.004 deposit + 0.001 top-up) + gas |
 | Cole | 0.004 + gas |

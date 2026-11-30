@@ -1,0 +1,14 @@
+{
+  "name": "splitlock",
+  "private": true,
+  "description": "SplitLock smart contract: automated tests (the Remix click-through is tests/TEST_PLAN.md)",
+  "scripts": {
+    "test": "hardhat test",
+    "test:no-optimizer": "SPLITLOCK_OPTIMIZER=off hardhat test",
+    "gas": "REPORT_GAS=true hardhat test"
+  },
+  "devDependencies": {
+    "@nomicfoundation/hardhat-toolbox": "^5.0.0",
+    "hardhat": "^2.30.0"
+  }
+}

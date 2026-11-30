@@ -6,7 +6,7 @@ This document covers every public function in `contracts/SplitLock.sol`: what it
 > 0.001 ETH = `1000000000000000` · 0.004 ETH = `4000000000000000`.
 > In Remix's **VALUE** box you can type `4` and pick **Finney** (1 Finney = 0.001 ETH) instead of typing all the zeros.
 
-**Rubric check:** the assignment asks for at least 2N = **8 interoperable functions** for our 4-person group. SplitLock has **10 functions that change state** and **6 read-only views**, plus the constructor. They run in a chain: `createTrip → joinTrip → addExpense… → voteToSettle → withdraw`, and the views report on every step.
+**Rubric check:** the assignment asks for at least 2N = **8 interoperable functions** for our 4-person group. SplitLock has **11 functions that change state** and **7 read-only views**, plus the constructor. They run in a chain: `createTrip → joinTrip → addExpense… → (voteRaiseMinDeposit → topUp) → voteToSettle → withdraw`, and the views report on every step.
 
 ---
 
@@ -17,6 +17,7 @@ This document covers every public function in `contracts/SplitLock.sol`: what it
 | 1 | [`createTrip`](#1-createtrip) | write, payable | anyone | anytime | Heather |
 | 2 | [`joinTrip`](#2-jointrip) | write, payable | invited addresses | trip Open | Heather |
 | 3 | [`topUp`](#3-topup) | write, payable | joined members | trip Open | Heather |
+| 3b | [`voteRaiseMinDeposit`](#3b-voteraisemindeposit) | write | joined members | trip Open **and** before `endTime` | Heather |
 | 4 | [`addExpense`](#4-addexpense-equal-split) | write | joined members | trip Open **and** before `endTime` | Ronald |
 | 5 | [`addExpenseCustom`](#5-addexpensecustom-custom-split) | write | joined members | trip Open **and** before `endTime` | Ronald |
 | 6 | [`removeExpense`](#6-removeexpense) | write | the expense's payer | trip Open | Ronald |
@@ -31,8 +32,9 @@ This document covers every public function in `contracts/SplitLock.sol`: what it
 | 15 | [`getMembers`](#15-getmembers) | view (free) | anyone | anytime | Michael |
 | 16 | [`getMemberInfo`](#16-getmemberinfo) | view (free) | anyone | anytime | Michael |
 | 17 | [`getExpense`](#17-getexpense) | view (free) | anyone | anytime | Michael |
+| 18 | [`minDepositFor`](#18-mindepositfor) | pure (free) | anyone | anytime | Heather |
 
-Rows 1–10 change state, row 11 is the one-time constructor, and rows 12–17 are free views. Auto-generated getters for public variables (`tripCount`, `DISPUTE_WINDOW`, `MAX_MEMBERS`, `MAX_TRIP_LENGTH`) also show up as blue buttons in Remix.
+Rows 1–10 and 3b change state, row 11 is the one-time constructor, and rows 12–18 are free views. Auto-generated getters for public variables (`tripCount`, `DISPUTE_WINDOW`, `MAX_MEMBERS`, `MAX_TRIP_LENGTH`, `BUFFER_PERCENT`) also show up as blue buttons in Remix.
 
 In Remix, **orange/red buttons** cost gas and **blue buttons** are free. HW2 showed the same thing.
 
@@ -45,7 +47,10 @@ In Remix, **orange/red buttons** cost gas and **blue buttons** are free. HW2 sho
                     ▲                            │          ▲
                     │ topUp if a charge          │          │ removeExpense (payer)
                     │ would exceed your deposit  ▼          │ disputeExpense (majority voids)
-                    └─────────────── InsufficientDeposit ───┘
+                    ├─────────────── InsufficientDeposit ───┘
+                    │                            │
+                    │ topUp to the new minimum   │ voteRaiseMinDeposit (majority raises minDeposit)
+                    └──────── MemberFrozen ◄─────┘
                                                  │
             endTime ──► no new expenses ──► dispute window
                                                  │
@@ -68,8 +73,9 @@ Everything else follows from these:
 - **balance** = `paid − share`. Positive means the group owes you; negative means you owe the group (Splitwise's number).
 - **payout** = `deposit + paid − share`. This is what `withdraw()` sends you.
 - **spendingRoom** = `deposit − share`. This is how much more can be charged to you before you must `topUp`.
+- **frozen** = `deposit < minDeposit`. Only possible after a majority raises `minDeposit`. A frozen member can't be included in new expenses until they top up to the new minimum.
 
-**The one rule that makes it work:** `share ≤ deposit` for every member, always. `_charge` enforces it on every expense. Because of it, no payout can be negative, and the payouts add up to exactly the money in escrow (see `DESIGN_DECISIONS.md`, section 2).
+**The one rule that makes it work:** `share ≤ deposit` for every member, always. `_charge` enforces it on every expense (and also refuses to charge frozen members). Because of it, no payout can be negative, and the payouts add up to exactly the money in escrow (see `DESIGN_DECISIONS.md`, section 2).
 
 ---
 
@@ -77,29 +83,30 @@ Everything else follows from these:
 
 ### 1. `createTrip`
 ```solidity
-function createTrip(string name, address[] invitees, uint256 minDeposit, uint64 durationSeconds)
+function createTrip(string name, address[] invitees, uint256 estimatedBudget, uint64 durationSeconds)
     external payable returns (uint256 tripId)
 ```
 **What it does**
-1. Checks that `durationSeconds` is between 1 second and 365 days, that the group fits in 64 members, and that `msg.value ≥ minDeposit`.
-2. Creates trip number `tripCount + 1`.
-3. Gives out seats: the organizer is seat 0 and the invitees are seats 1, 2, 3, … in the order given. Seat numbers matter because each one is a bit in the expense bitmasks.
-4. The organizer **joins immediately**, and the ETH sent with the call becomes their deposit.
-5. Sets `endTime = now + durationSeconds`. No new expenses can be logged after that.
+1. Checks that `durationSeconds` is between 1 second and 365 days, that the group fits in 64 members, and that `estimatedBudget > 0`.
+2. **Sets the minimum deposit itself:** `minDeposit = estimatedBudget ÷ (invitees + 1) × 1.2`, rounded up to the next wei (see `minDepositFor`). The organizer can't skip or shrink the 20% buffer.
+3. Creates trip number `tripCount + 1`.
+4. Gives out seats: the organizer is seat 0 and the invitees are seats 1, 2, 3, … in the order given. Seat numbers matter because each one is a bit in the expense bitmasks.
+5. The organizer **joins immediately**. The ETH sent with the call becomes their deposit and must be ≥ `minDeposit`.
+6. Sets `endTime = now + durationSeconds`. No new expenses can be logged after that.
 
 **Inputs (Remix example)**
 | Param | Example | Notes |
 |---|---|---|
 | `name` | `Spring Break Savannah` | stored on-chain so `getTrip` can show it |
 | `invitees` | `["0xAb84…35cb2","0x4B20…C02db","0x7873…cabaB"]` | do **not** include yourself |
-| `minDeposit` | `4000000000000000` | 0.004 ETH |
+| `estimatedBudget` | `10000000000000000` | 0.01 ETH of shared costs for the group → minDeposit = 0.01 ÷ 4 × 1.2 = **0.003 ETH** |
 | `durationSeconds` | `86400` | 1 day. Use `60` to test the deadline path |
-| VALUE | `4 Finney` | your own deposit, must be ≥ minDeposit |
+| VALUE | `4 Finney` | your own deposit, must be ≥ minDeposit (more is fine) |
 
 **Returns:** the new `tripId`. The first trip is `1`.
-**Emits:** `TripCreated(tripId, organizer, name, minDeposit, expensesCloseAt, members)`, then `MemberJoined(tripId, organizer, deposit)`.
-**Fails with:** `InvalidDuration` · `TooManyMembers` · `DepositTooLow(sent, required)` · `ZeroAddress` · `AlreadyInvited(who)` (an address is listed twice, or the organizer listed themselves).
-**Gas:** ≈ 375k for a 4-person trip.
+**Emits:** `TripCreated(tripId, organizer, name, estimatedBudget, minDeposit, expensesCloseAt, members)`, then `MemberJoined(tripId, organizer, deposit)`.
+**Fails with:** `InvalidDuration` · `TooManyMembers` · `ZeroAmount` (budget of 0) · `ZeroAddress` · `AlreadyInvited(who)` (an address is listed twice, or the organizer listed themselves) · `DepositTooLow(sent, required)`. The invite list is checked before the deposit, so a bad list is reported first.
+**Gas:** ≈ 371k–378k for a 4-person trip.
 
 > **Design note:** the member list is fixed when the trip is created. When you join, you can see exactly who is in the trip. Nobody can add a sock-puppet account later to swing a dispute or a vote. `DESIGN_DECISIONS.md` (section 3) explains why.
 
@@ -107,7 +114,7 @@ function createTrip(string name, address[] invitees, uint256 minDeposit, uint64 
 ```solidity
 function joinTrip(uint256 tripId) external payable
 ```
-**What it does:** an invited address deposits at least `minDeposit` and becomes a **joined member**. Only joined members can log expenses, be charged, vote, or withdraw.
+**What it does:** an invited address deposits at least the **current** `minDeposit` and becomes a **joined member**. Depositing more is allowed and the full amount is recorded. Only joined members can log expenses, be charged, vote, or withdraw. If the group already raised the minimum (3b), late joiners need the raised amount.
 **Who/when:** invited addresses only, while the trip is Open.
 **Emits:** `MemberJoined(tripId, member, deposit)`.
 **Fails with:** `TripNotFound` · `TripNotOpen` · `NotInvited` · `AlreadyJoined` · `DepositTooLow(sent, required)`.
@@ -117,11 +124,35 @@ function joinTrip(uint256 tripId) external payable
 ```solidity
 function topUp(uint256 tripId) external payable
 ```
-**What it does:** adds `msg.value` to your deposit. You need this when an expense fails with `InsufficientDeposit(you, topUpNeeded)`. That error tells you exactly how much to add.
+**What it does:** adds `msg.value` to your deposit. You need this when an expense fails with `InsufficientDeposit(you, topUpNeeded)` or `MemberFrozen(you, topUpNeeded)`. Both errors tell you exactly how much to add. Topping up to the new minimum unfreezes you immediately; there's no separate step.
 **Who/when:** joined members, while the trip is Open.
 **Emits:** `DepositAdded(tripId, member, amount, newDeposit)`.
 **Fails with:** `TripNotFound` · `TripNotOpen` · `NotAMember(you)` · `ZeroAmount`.
 **Gas:** ≈ 34k.
+
+### 3b. `voteRaiseMinDeposit`
+```solidity
+function voteRaiseMinDeposit(uint256 tripId, uint256 newMinDeposit) external
+```
+**What it does:** the trip is costing more than planned, so the group raises everyone's minimum deposit. This is our on-chain answer to "what if someone refuses to top up?"
+1. Your vote means *"I agree to a minimum of up to `newMinDeposit`"*. A higher vote also counts as agreeing to any smaller raise.
+2. The new minimum becomes the **highest amount that more than half of the joined members agreed to** (the same majority as `voteToSettle`). It applies as soon as such an amount exists.
+3. Anyone whose deposit is now below the minimum is **frozen**: `_charge` rejects them with `MemberFrozen(who, topUpNeeded)`, even if they still have spending room. The payer finds out before buying anything and can log the purchase without them.
+4. Nothing already charged changes. Frozen members still vote, dispute, log what *they* paid for others, and withdraw `deposit + paid − share`. **Refusing never becomes a debt.**
+5. Voting again replaces your earlier vote. Votes at or below the current minimum are used up. A member who refuses can't block the raise; they can only not vote for it.
+
+| Joined members | Votes needed |
+|---|---|
+| 2 | 2 |
+| 3 | 2 |
+| 4 | 3 |
+| 5 | 3 |
+
+**Example (test plan Part D, 3 joined, 2 needed):** Heather votes 0.006 ETH (1 of 2, no change). Ronald votes 0.005 ETH. Heather's 0.006 also counts as agreeing to 0.005, so the minimum becomes **0.005**.
+**Who/when:** joined members, while the trip is Open and before `endTime`. The minimum can only go up.
+**Emits:** `MinDepositVoteCast(tripId, member, newMinDeposit, supporters, supportersNeeded)` on every vote, and `MinDepositRaised(tripId, oldMinDeposit, newMinDeposit)` when it passes.
+**Fails with:** `TripNotFound` · `TripNotOpen` · `ExpensesClosed` · `NotAMember(you)` · `MinDepositNotHigher(currentMinDeposit)` · `AmountTooLarge`.
+**Gas:** ≈ 55k for 4 people, ≈ 62k for the vote that raises the minimum. It reads every member's vote, so it grows with group size: ≈ 600k in the 64-member worst case.
 
 ---
 
@@ -135,7 +166,7 @@ function addExpense(uint256 tripId, uint256 amount, address[] participants, stri
 **What it does:** you paid `amount` for the group, and it is split **equally** among `participants`.
 1. Checks that the trip is Open, that it's before `endTime`, and that you (the caller, `msg.sender`) have joined. **The payer is always the caller**, so you can only claim credit for money *you* spent.
 2. `share = amount / participants.length`.
-3. For each participant, `_charge` checks that they have joined, that they aren't listed twice, and that **their new total share stays ≤ their deposit**. Otherwise it reverts with `InsufficientDeposit(who, topUpNeeded)`.
+3. For each participant, `_charge` checks that they have joined, that they aren't listed twice, that they **aren't frozen** (`MemberFrozen(who, topUpNeeded)`), and that **their new total share stays ≤ their deposit**. Otherwise it reverts with `InsufficientDeposit(who, topUpNeeded)`.
 4. Credits you `paid += share × count`.
 5. Stores the expense in **2 storage slots**. The list of who shares the cost is kept as a 64-bit bitmask, not as an address array.
 6. Bumps `ledgerVersion`, so any settle votes already cast stop counting.
@@ -154,7 +185,7 @@ Include yourself in `participants` if you're also sharing the cost, which is the
 
 **Returns:** `expenseId`, numbered 1, 2, 3, … within each trip.
 **Emits:** `ExpenseAdded(tripId, expenseId, payer, amount, participants, shares, memo)`. This is the public receipt, and the memo is only stored here.
-**Fails with:** `TripNotOpen` · `ExpensesClosed` · `NotAMember(who)` · `NoParticipants` · `AmountTooSmall` · `DuplicateParticipant(who)` · **`InsufficientDeposit(who, topUpNeeded)`** · `AmountTooLarge` (only for amounts above about 79 billion ETH, so never in practice).
+**Fails with:** `TripNotOpen` · `ExpensesClosed` · `NotAMember(who)` · `NoParticipants` · `AmountTooSmall` · `DuplicateParticipant(who)` · **`MemberFrozen(who, topUpNeeded)`** · **`InsufficientDeposit(who, topUpNeeded)`** · `AmountTooLarge` (only for amounts above about 79 billion ETH, so never in practice).
 **Gas:** ≈ 140k for 4 people. The first expense in a trip costs ≈ 225k, because every member's running total goes from 0 to non-zero for the first time.
 
 ### 5. `addExpenseCustom` (custom split)
@@ -175,7 +206,7 @@ The shares are also saved in storage, so the expense can be reversed exactly lat
 Put quotes around big numbers inside arrays, so the browser doesn't round them.
 
 **Fails with:** everything `addExpense` can fail with (except `AmountTooSmall`), plus `LengthMismatch` and `ZeroShare`.
-**Gas:** ≈ 210k for 3 people.
+**Gas:** ≈ 212k–216k for 3 people.
 
 ### 6. `removeExpense`
 ```solidity
@@ -266,7 +297,8 @@ Sets `DISPUTE_WINDOW` once and permanently (`immutable`). Use **`120`** (2 minut
 ### 13. `getTrip`
 Returns `(name, organizer, minDeposit, memberCount, joinedCount, expenseCount, pot, settled)`.
 `pot` is the ETH still in escrow for this trip, meaning the sum of payouts not yet withdrawn.
-After A4 in the test plan: `("Spring Break Savannah", 0x5B38…, 4000000000000000, 4, 4, 0, 16000000000000000, false)`.
+`minDeposit` is the **current** minimum, so it shows the raised value after a successful `voteRaiseMinDeposit`.
+After A4 in the test plan: `("Spring Break Savannah", 0x5B38…, 3000000000000000, 4, 4, 0, 16000000000000000, false)`.
 
 ### 14. `getSettlementInfo`
 Returns `(settled, votes, votesNeeded, expensesCloseAt, forceSettleAllowedAt)`. `votes` counts only the current round, so it drops to 0 after any ledger change. The two times are unix timestamps.
@@ -275,10 +307,16 @@ Returns `(settled, votes, votesNeeded, expensesCloseAt, forceSettleAllowedAt)`. 
 Returns everyone invited, in seat order (seat 0 = organizer).
 
 ### 16. `getMemberInfo`
-Returns `(joined, deposit, paid, share, balance, payout, spendingRoom, votedThisRound, withdrawn)` for one member. This is the best single call for the demo.
+Returns `(joined, deposit, paid, share, balance, payout, spendingRoom, votedThisRound, withdrawn, frozen)` for one member. This is the best single call for the demo. `frozen` is `true` when the group raised the minimum above this member's deposit; they need `minDeposit − deposit` more to unfreeze.
 
 ### 17. `getExpense`
 Returns `(payer, amount, active, isCustom, disputes, disputesNeeded, participants[], shares[])`. It rebuilds the participant list from the bitmask, in seat order. Fails with `ExpenseNotActive` if the id was never used. Removed or voided expenses can still be looked up and show `active = false`.
+
+### 18. `minDepositFor`
+```solidity
+function minDepositFor(uint256 estimatedBudget, uint256 people) public pure returns (uint256)
+```
+The deposit rule `createTrip` uses, exposed so anyone can check it before creating a trip: `estimatedBudget × 120 ÷ (people × 100)`, rounded up. Example: `minDepositFor(10000000000000000, 4)` → `3000000000000000` (0.003 ETH).
 
 ---
 
@@ -297,7 +335,7 @@ Returns `(payer, amount, active, isCustom, disputes, disputesNeeded, participant
 | `AlreadyJoined` | you already deposited | use `topUp` to add more |
 | `NotAMember(who)` | `who` hasn't joined (deposited) | they need to `joinTrip` first |
 | `DepositTooLow(sent, required)` | VALUE below `minDeposit` | send at least `required` |
-| `ZeroAmount` | `topUp` with VALUE 0 | set VALUE |
+| `ZeroAmount` | `topUp` with VALUE 0, or `createTrip` with a budget of 0 | set VALUE / a budget |
 | `ExpensesClosed` | past the trip's `endTime` | settle the trip |
 | `NoParticipants` | empty participants list | add people |
 | `LengthMismatch` | `participants` and `shares` have different lengths | match them up |
@@ -305,6 +343,8 @@ Returns `(payer, amount, active, isCustom, disputes, disputesNeeded, participant
 | `AmountTooSmall` | equal split would charge everyone 0 wei | larger amount |
 | `DuplicateParticipant(who)` | someone listed twice | remove the duplicate |
 | **`InsufficientDeposit(who, topUpNeeded)`** | this charge would push `who` past their deposit | **`who` calls `topUp` with ≥ `topUpNeeded`, then retry** |
+| **`MemberFrozen(who, topUpNeeded)`** | the group raised the minimum and `who` hasn't topped up to it | `who` tops up ≥ `topUpNeeded`, **or** log the expense without them |
+| `MinDepositNotHigher(current)` | a raise vote at or below the current minimum | vote for more than `current` |
 | `ExpenseNotActive` | wrong id, or already removed/voided | check `getExpense` |
 | `NotPayer` | only the payer can remove an expense | dispute it instead |
 | `NotAParticipant` | you weren't charged by that expense | only people charged can dispute |
@@ -318,9 +358,11 @@ Returns `(payer, amount, active, isCustom, disputes, disputesNeeded, participant
 
 | Event | When |
 |---|---|
-| `TripCreated(tripId, organizer, name, minDeposit, expensesCloseAt, members[])` | trip created |
+| `TripCreated(tripId, organizer, name, estimatedBudget, minDeposit, expensesCloseAt, members[])` | trip created |
 | `MemberJoined(tripId, member, deposit)` | organizer at creation, then each join |
 | `DepositAdded(tripId, member, amount, newDeposit)` | `topUp` |
+| `MinDepositVoteCast(tripId, member, newMinDeposit, supporters, supportersNeeded)` | each raise vote |
+| `MinDepositRaised(tripId, oldMinDeposit, newMinDeposit)` | a raise passed |
 | `ExpenseAdded(tripId, expenseId, payer, amount, participants[], shares[], memo)` | both add functions |
 | `ExpenseDisputed(tripId, expenseId, member, disputes, disputesNeeded)` | each dispute |
 | `ExpenseRemoved(tripId, expenseId, byDispute)` | payer removed it (`false`) or the majority voided it (`true`) |
@@ -336,7 +378,8 @@ Returns `(payer, amount, active, isCustom, disputes, disputesNeeded, participant
 
 | Helper | Job |
 |---|---|
-| `_charge` | **The core rule.** Adds a share to one member only if `share ≤ deposit` still holds, and returns the updated bitmask |
+| `_charge` | **The core rule.** Adds a share to one member only if they aren't frozen and `share ≤ deposit` still holds, and returns the updated bitmask |
+| `_minDepositTally` | reads every joined member's raise vote once and finds the highest amount a majority agreed to |
 | `_addEqualExpense` / `_addCustomExpense` | bodies of the two add functions (split out to avoid Solidity's "stack too deep" limit) |
 | `_chargeCustom` | charges custom shares and saves them for exact reversal |
 | `_recordExpense` | credits the payer, writes the 2-slot expense record, bumps `ledgerVersion` |

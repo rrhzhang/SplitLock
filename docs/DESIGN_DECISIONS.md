@@ -29,7 +29,7 @@ The proposal listed three options: one member, everyone, or a vote. We compared 
 
 On a blockchain you can't reach into someone's wallet and take money. The only way to guarantee payment is to **hold the money before the debt exists**. So:
 
-1. Every member **deposits** ETH to join (`minDeposit`). See "Choosing the deposit" below for how to pick it.
+1. Every member **deposits** ETH to join (at least `minDeposit`). The contract computes `minDeposit` from the organizer's budget estimate; see "Choosing the deposit" below.
 2. **The rule:** a member can never be charged more than they have deposited (`share ≤ deposit`). `_charge` checks it on every expense. If a charge would break it, the whole expense reverts with `InsufficientDeposit(who, topUpNeeded)`, and that person has to `topUp` before the expense can be logged.
 3. At the end, each member withdraws `deposit + paid − share`.
 
@@ -43,10 +43,12 @@ The test run confirms this: in the demo trip, deposits of 0.004 + 0.005 + 0.004 
 ### Why your credits don't count toward your limit (a subtle choice)
 A looser rule would let people "spend" what they're owed: *balance ≥ −deposit*. If Alice is owed 0.01, she could then be charged 0.01 more without topping up. That needs smaller deposits, but it breaks when expenses are **removed or voided**. If Alice's 0.01 credit came from a fake expense that the group later voids, she would be left owing money that isn't covered, and the pool would be short. With our rule (only deposits count), removing or voiding an expense can **never** make the pool insolvent. It costs a bit more capital up front, and in return the math is safe and easy to explain.
 
-### Choosing the deposit (`minDeposit`)
-The contract can't know what a trip will cost, so the organizer picks `minDeposit` with a simple rule:
+### Choosing the deposit (enforced by the contract)
+The contract can't know what a trip will cost, so the organizer gives `createTrip` an **estimated shared budget**, and the contract computes the minimum itself:
 
-> **minDeposit = (estimated shared budget ÷ number of people) × 1.2**
+> **minDeposit = (estimated shared budget ÷ number of people) × 1.2**, rounded up to the next wei
+
+The 20% buffer is a constant in the code (`BUFFER_PERCENT = 20`), so no organizer can skip it or quietly set a tiny minimum. Anyone can check the number first with the free `minDepositFor(budget, people)` view.
 
 **Example:** four friends expect about $2,000 of shared costs. $2,000 ÷ 4 = $500, and the 20% buffer brings it to **$600 each** ($2,400 locked in total). If the trip comes in on budget, each person gets about $100 back automatically at `withdraw`.
 
@@ -54,26 +56,34 @@ The contract can't know what a trip will cost, so the organizer picks `minDeposi
 
 Other notes:
 - `joinTrip` accepts **more** than `minDeposit` and records the full amount, so anyone who expects to spend more can deposit more up front.
+- The organizer could still lowball the *budget*. That only hurts the group's convenience (more top-ups), never the guarantee, because `share ≤ deposit` holds whatever the minimum is. And if the trip runs over, the group can raise the minimum by vote (next section).
 - `getMemberInfo` shows each person's `spendingRoom` (`deposit − share`), so the group can see when someone is getting close to their limit.
-- **The demo deliberately uses no buffer** (each deposit equals the expected share) so that the top-up guarantee shows up on camera.
+- **The demo trip goes over budget on purpose.** Its budget is 0.01 ETH (minimum 0.003 ETH, everyone deposits 0.004), but the group ends up spending 0.015 ETH, so the top-up guarantee shows up on camera.
 
 ### What if someone refuses to top up?
-The contract can't force anyone to add money, and it doesn't need to. Three rules handle it:
+The contract can't force anyone to add money, and it doesn't need to. Three rules handle it, and the first two are enforced in code:
 
 1. **Refusing doesn't create a debt.** Because `share ≤ deposit` always holds, nobody ever owes more than they've already locked in. Someone who stops topping up has not defaulted on anything; everything they've been charged so far is already covered.
-2. **They're automatically left out of anything new.** `_charge` rejects any charge that would push them past their deposit, so once their `spendingRoom` runs out, every expense that includes them fails with `InsufficientDeposit`. In practice they're frozen out of new group purchases (no seat in the rental car, not part of the next dinner split). Nothing is taken from them: they still withdraw `deposit + paid − share` at settlement. No extra code is needed for this.
+2. **They're left out of anything new, explicitly.** This happens in two ways:
+   - *Individually:* `_charge` rejects any charge that would push someone past their deposit (`InsufficientDeposit`), so once their `spendingRoom` runs out, every expense that includes them fails.
+   - *As a group decision:* if the trip is costing more than planned, members call `voteRaiseMinDeposit`. When a majority agrees, the trip's `minDeposit` goes up, and anyone below it is **frozen**: `_charge` rejects them with `MemberFrozen(who, topUpNeeded)` even if they still have some room left, and `getMemberInfo` shows `frozen = true`. Topping up to the new minimum unfreezes them immediately.
+
+   Either way, nothing is taken from them. They still vote, dispute, and withdraw `deposit + paid − share` at settlement. A refuser also can't block the vote, because they're only one vote, and voting "no" isn't a thing; they just don't vote "yes".
 3. **Log first, buy second.** For any big purchase, the payer calls `addExpense` *before* paying. If it fails, they haven't spent anything yet, so they can buy for fewer people (log it without the person who refused) or not buy at all. If the booking falls through or the price changes, the payer calls `removeExpense` and logs it again. This way the payer never fronts money for someone who isn't covered.
 
 **Ideas we considered and rejected**
 | Idea | Why not |
 |---|---|
 | Report non-payers to credit bureaus | Only registered businesses that follow federal credit-reporting law (FCRA) can furnish data, and they must verify real identities; a wallet has none. There's also no debt to report (rule 1). |
-| Confiscate the deposit of anyone who doesn't match a group top-up | That money covers costs they already agreed to, so taking it is a penalty, and a contract that can take your money makes people afraid to join. Freezing them out of *future* costs (rule 2) is fairer. |
+| Confiscate the deposit of anyone who doesn't match a group top-up | That money covers costs they already agreed to, so taking it is a penalty, and a contract that can take your money makes people afraid to join. Freezing them out of *future* costs (rule 2) is fairer, and that's what `voteRaiseMinDeposit` does. |
+| Let the organizer raise the minimum alone | One person could freeze everyone else out. A majority vote (same threshold as settlement) keeps it a group decision. |
+| A separate `active` flag that members toggle | Extra state that can drift out of sync. `frozen` is computed from `deposit < minDeposit`, so a top-up fixes it with no extra transaction. |
+| `reserveExpense` / `confirmExpense` (hold shares, then confirm the price) | It still can't prove *when* anyone paid, which happens off-chain. `addExpense` already works as the reservation and `removeExpense` handles price changes, while a second kind of expense would complicate disputes and settlement votes. |
 | Pay merchants directly from the contract | Almost no merchants accept ETH, the final price is often unknown in advance, and the contract still can't verify what was bought. Possible future work for on-chain ticket sales. |
 
-**Known limitation:** "log first, buy second" protects the *payer*. It doesn't stop a fake purchase; that's what disputes are for (§3).
+**Known limitations:** "log first, buy second" is a habit, not a contract rule, because purchases happen off-chain. It protects the *payer*, but it doesn't stop a fake purchase; that's what disputes are for (§3). A raise vote reads every member's vote, so its gas grows with group size (≈ 55k for 4 people, ≈ 600k for 64).
 
-**Future work:** a dedicated `reserveExpense` / `confirmExpense` pair (hold each person's share, then confirm the final price), a majority-voted "top-up round" with an explicit `active` flag on members, and an optional on-chain track record (completed trips, missed top-ups) that organizers could use to ask for a bigger deposit from wallets with no history.
+**Future work:** an optional on-chain track record (completed trips, missed top-ups) that organizers could use to ask for a bigger deposit from wallets with no history.
 
 ### Alternatives we rejected
 | Alternative | Why not |
@@ -122,7 +132,7 @@ The contract can't see receipts, so someone could log "Concert tickets 0.0045 ET
 
 ## 6. One contract for all trips
 
-We deploy **one** contract that holds many trips (`tripId` 1, 2, 3, …) instead of deploying a new contract per trip. Deployment is by far the most expensive transaction (≈2.5–3.9M gas), so groups never pay it. Creating a trip only costs the storage for that trip (≈375k gas for 4 people).
+We deploy **one** contract that holds many trips (`tripId` 1, 2, 3, …) instead of deploying a new contract per trip. Deployment is by far the most expensive transaction (≈2.8–4.3M gas), so groups never pay it. Creating a trip only costs the storage for that trip (≈371k–378k gas for 4 people).
 
 ---
 

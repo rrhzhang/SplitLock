@@ -10,7 +10,7 @@ Inputs are exactly Part A of `tests/TEST_PLAN.md`, which has already been verifi
 
 ### Before recording (off camera)
 - Contract deployed with `120` (see `REMIX_GUIDE.md`).
-- **Heather:** `createTrip("Spring Break Savannah", [Ronald, Cole, Michael], 4000000000000000, 86400)` with VALUE 0.004 ETH.
+- **Heather:** `createTrip("Spring Break Savannah", [Ronald, Cole, Michael], 10000000000000000, 86400)` with VALUE 0.004 ETH. The third input is the **estimated budget** (0.01 ETH); the contract sets the minimum deposit to 0.01 ÷ 4 × 1.2 = 0.003 ETH.
 - **Ronald, Cole, Michael:** `joinTrip(1)` with VALUE 0.004 ETH each.
 - Have `getTrip(1)` ready to click (pot = 0.016 ETH).
 
@@ -31,8 +31,11 @@ Inputs are exactly Part A of `tests/TEST_PLAN.md`, which has already been verifi
 - If Sepolia is slow on recording day, record the same script in **Remix VM** as a backup. The rubric wants a Sepolia demo, though, so use the Sepolia recording if you have one.
 - Keep a screenshot of the `InsufficientDeposit` popup. It's the best "aha" moment, so don't let a re-take lose it.
 
-### Why the demo deposits have no buffer
-In real use, `minDeposit` = budget ÷ people × 1.2 (see `DESIGN_DECISIONS.md` §2). The demo deposits exactly each person's expected share (0.004) **on purpose**, so the top-up guarantee shows up on camera. Say so if asked.
+### Why the demo trip goes over budget
+The contract enforces `minDeposit` = budget ÷ people × 1.2 (see `DESIGN_DECISIONS.md` §2). The demo budget is 0.01 ETH (minimum 0.003, everyone deposits 0.004), but the group ends up spending 0.015 ETH. That happens **on purpose**, so the top-up guarantee shows up on camera. Say so if asked.
+
+### If there's time to spare (or as a backup clip): the top-up vote
+The demo above shows one person topping up. `tests/TEST_PLAN.md` Part D shows the group version: a majority calls `voteRaiseMinDeposit`, the person who refuses gets **`MemberFrozen`**, and the payer books for the others instead. It doesn't fit in the 3:00 demo, so it's better as a Q&A answer or a backup slide with a screenshot of the `MemberFrozen` error.
 
 ### Numbers to know cold (for Q&A)
 | Member | Deposit | Paid | Share | Balance | Payout |

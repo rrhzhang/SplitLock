@@ -10,15 +10,15 @@ The course AI policy says *"AI did it" is not an acceptable answer*, and everyon
 |---|---|---|---|
 | 0:00–0:40 | **Hook:** "Who here has fronted money for a trip and never got it all back?" Zelle 2026 stats: 76% of Gen Z fronters not fully repaid; 47% went into debt covering group costs | Cole | Concept: pressing need |
 | 0:40–1:15 | **The gap:** Splitwise tracks (4 free expenses/day), Venmo/Zelle move money, **nobody enforces** | Cole | Concept: failure of traditional finance |
-| 1:15–1:50 | **SplitLock in one picture:** deposit → log → dispute → vote → withdraw. The rule: *you can never owe more than you put in*. One line on economics: *deposit = budget ÷ people + 20%, and unused money comes back* (see slide text below) | Heather | Concept: blockchain strengths, sound economics |
+| 1:15–1:50 | **SplitLock in one picture:** deposit → log → dispute → vote → withdraw. The rule: *you can never owe more than you put in*. One line on economics: *the contract sets deposit = budget ÷ people + 20%, and unused money comes back* (see slide text below) | Heather | Concept: blockchain strengths, sound economics |
 | 1:50–4:40 | **Demo** (pre-recorded, < 3:00) per `demo/DEMO_SCRIPT.md` | Michael (narrates) | Execution: runs smoothly |
-| 4:40–5:20 | **Under the hood:** 10 state-changing functions + 6 views; payouts always sum to deposits; majority disputes; vote reset; pull payments | Ronald | Execution: code does what it says |
+| 4:40–5:20 | **Under the hood:** 11 state-changing functions + 7 views; payouts always sum to deposits; majority disputes; vote reset; majority top-up vote freezes refusers; pull payments | Ronald | Execution: code does what it says |
 | 5:20–5:45 | **Gas:** 2-slot expense records (78% cheaper than arrays for a 4-person expense), memos in event logs, one contract for all trips | Ronald | Execution: low gas |
 | 5:45–6:00 | **Next steps:** USDC stablecoin, L2, simple web front end. Logo plus a "Split it. Lock it. Settle it." closer | Heather | Marketing |
 
 **Economics slide text (Cole, for the 1:15–1:50 slide or a backup slide):**
-> **How much do you lock in?** Budget ÷ people + 20% buffer. $2,000 trip, 4 friends → **$600 each**. On budget? About **$100 back** to everyone, automatically.
-> **What if someone won't top up?** That's not a debt: you can never owe more than you deposited. They just can't be added to anything new. And because we **log first, buy second**, the payer finds out *before* spending a cent.
+> **How much do you lock in?** Budget ÷ people + 20% buffer, **set by the contract**. $2,000 trip, 4 friends → **$600 each**. On budget? About **$100 back** to everyone, automatically.
+> **What if someone won't top up?** That's not a debt: you can never owe more than you deposited. If the group votes to raise the deposit, anyone who doesn't top up is **frozen** by the contract and can't be added to anything new. And because we **log first, buy second**, the payer finds out *before* spending a cent.
 
 **Marketing ideas (10 pts):** logo idea is a padlock whose body is a receipt torn in half (Georgia Tech gold and navy). Tagline options: *"Split it. Lock it. Settle it."* / *"Splitwise that actually collects."* / *"No more 'I'll Venmo you later.'"*
 
@@ -34,10 +34,13 @@ A: Splitwise only *records* debts and Venmo only *moves* money when the debtor d
 A: It's the same as "everyone throw $100 in the pot," which a lot of groups already do. The difference is that whatever you don't spend comes back to you automatically, and the person who fronted the Airbnb is guaranteed to be repaid. If someone's deposit runs out, the contract tells them exactly how much to top up.
 
 **Q: How do you know how much to deposit at the start?**
-A: The organizer estimates the shared budget, divides it by the group, and adds a 20% buffer. It's like everyone throwing $600 into the pot for a $2,000 trip. Anything unused comes back automatically, so guessing high only locks money up for the trip, and guessing low just means a top-up. Anyone can also deposit more than the minimum when they join.
+A: The organizer enters the estimated shared budget, and the contract itself divides it by the group and adds a 20% buffer, so nobody can skip the buffer. It's like everyone throwing $600 into the pot for a $2,000 trip. Anything unused comes back automatically, so guessing high only locks money up for the trip, and guessing low just means a top-up. Anyone can also deposit more than the minimum when they join, and if the trip runs over, the group can vote the minimum up.
 
 **Q: What if someone refuses to top up?**
-A: The contract can't force anyone to add money, but it doesn't need to. Refusing doesn't create a debt, because nobody can ever owe more than they deposited. It just means they can't be included in anything new: every expense that includes them fails until they top up. They still get back what they're owed at the end, so nothing is confiscated. And our rule is **log first, buy second**: the payer logs a big purchase *before* paying, so if someone isn't covered, the payer finds out before spending anything and can book for fewer people instead.
+A: The contract can't force anyone to add money, but it doesn't need to. Refusing doesn't create a debt, because nobody can ever owe more than they deposited. If the trip is running over, a majority votes to raise the minimum deposit (`voteRaiseMinDeposit`). Anyone below the new minimum is **frozen**: the contract rejects every new expense that includes them with `MemberFrozen` until they top up. One person can't block the vote, and the group can't take their money either: they still get back what they're owed at the end. And our rule is **log first, buy second**: the payer logs a big purchase *before* paying, so if someone isn't covered, the payer finds out before spending anything and can book for fewer people instead.
+
+**Q: Couldn't the majority abuse the top-up vote?**
+A: The worst a majority can do is ask everyone to lock up more money. A raise never charges anyone or takes anything. It only changes who can be included in *new* expenses, and everything unspent still comes back at withdrawal. Raises are also only possible before the trip's end time.
 
 **Q: Why not report people who don't pay to a credit bureau, or take their deposit?**
 A: Only registered businesses that verify real identities can report to credit bureaus, and a wallet has no identity. There's also no unpaid debt to report. Taking someone's deposit would punish them for costs they already covered and would scare people away from joining. Leaving them out of future costs is fairer.
@@ -102,6 +105,6 @@ A: The bitmask is 64 bits. That's plenty for trips, and switching to 256 bits is
 | Member | HW4 responsibility | Files / functions to own and explain |
 |---|---|---|
 | **Ronald Zhang** | Expense ledger and balance math (`addExpense`, `removeExpense`, `getBalance`) | `addExpense`, `addExpenseCustom`, `removeExpense`, `disputeExpense`, `getBalance`, `_charge`, `_reverseExpense`; `docs/GAS_NOTES.md` |
-| **Heather Partridge** | Trip setup and settlement; decide the settlement initiation and verification method | `createTrip`, `joinTrip`, `topUp`, `voteToSettle`, `forceSettle`, `withdraw`; `docs/DESIGN_DECISIONS.md` §1 |
+| **Heather Partridge** | Trip setup and settlement; decide the settlement initiation and verification method | `createTrip` (deposit formula), `joinTrip`, `topUp`, `voteRaiseMinDeposit`, `voteToSettle`, `forceSettle`, `withdraw`; `docs/DESIGN_DECISIONS.md` §1–2 |
 | **Michael Bell** | Testing, deploying to Sepolia, interactive demo | `tests/TEST_PLAN.md`, `demo/REMIX_GUIDE.md`, `demo/DEMO_SCRIPT.md`; view functions |
 | **Cole Parker** | Presentation slides; regulatory research and P2P app limits | `docs/RESEARCH.md`, this file, slides |
