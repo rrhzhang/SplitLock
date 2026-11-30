@@ -4,14 +4,14 @@
 
 This is a click-by-click script for testing the contract in **Remix VM** (the free, built-in test blockchain: instant, and every account starts with 100 ETH). Run it top to bottom; each step depends on the ones before it.
 
-> ✅ **Already verified:** every expected result on this page is checked by the automated tests in [`SplitLock.test.js`](SplitLock.test.js), which follow these exact steps (Parts A–D) plus extra edge cases and a 30-trip random test. They pass with the optimizer both off and on, on Solidity **0.8.20** and **0.8.39**, and the contract compiles with **no warnings**. To rerun them: `npm install` once, then `npm test` and `npm run test:no-optimizer`. If Remix shows something different, check that you're on the right account and that the inputs match exactly.
+> ✅ **Already verified:** every expected result on this page is checked by the automated tests in [`SplitLock.test.js`](SplitLock.test.js), which follow these exact steps (Parts A–D) plus extra edge cases and a 30-trip random test. They pass with Remix's default compiler (Solidity **0.8.34**, EVM `osaka`), optimizer both off and on, and the contract compiles with **no warnings**. To rerun them: `npm install` once, then `npm test` and `npm run test:no-optimizer`. If Remix shows something different, check that you're on the right account and that the inputs match exactly.
 
 ---
 
 ## 0. Setup
 
 1. Upload `contracts/SplitLock.sol` to Remix (File Explorer → upload, same as HW2).
-2. **Solidity Compiler** tab: compiler `0.8.20` (the version our automated tests use; leave EVM version at default) → **Compile SplitLock.sol** → green check.
+2. **Solidity Compiler** tab: leave Remix's default compiler (`0.8.34`, EVM `osaka`) → **Compile SplitLock.sol** → green check. (The optimizer doesn't change any result on this page; turn it on before deploying to Sepolia.)
 3. **Deploy & Run** tab: Environment = **Remix VM**. Next to **Deploy**, enter `120` (`disputeWindowSeconds`) → **Deploy**.
 4. Expand the deployed contract. Click the small ▾ arrow next to a function to get one input box per parameter.
 

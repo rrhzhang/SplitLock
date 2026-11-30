@@ -4,10 +4,10 @@ require("@nomicfoundation/hardhat-toolbox");
 
 module.exports = {
   solidity: {
-    version: process.env.SOLC_VERSION || "0.8.20",   // the lowest version the contract supports
+    version: process.env.SOLC_VERSION || "0.8.34",   // Remix's default compiler (the contract supports 0.8.20+)
     settings: {
       optimizer: { enabled: process.env.SPLITLOCK_OPTIMIZER !== "off", runs: Number(process.env.SPLITLOCK_RUNS || 200) },
-      ...(process.env.SPLITLOCK_EVM ? { evmVersion: process.env.SPLITLOCK_EVM } : {}),   // e.g. cancun/prague, to match Remix's default
+      evmVersion: process.env.SPLITLOCK_EVM || "osaka",   // Remix's default EVM for 0.8.34
     },
   },
   paths: { tests: "./tests" },

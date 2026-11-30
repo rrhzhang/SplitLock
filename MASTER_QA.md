@@ -165,7 +165,7 @@ Every question we expect, with a short answer you can say out loud, in one place
 **A: In an equal split, the leftover wei (fewer than the number of people, a few billionths of a cent) isn't charged. Every share stays identical, so the expense can be reversed exactly.**
 
 **Q: Why one contract for all trips?**
-**A: Deployment is by far the most expensive transaction (about 2.9M gas). Doing it once means no group ever pays it; creating a trip costs about 330k gas.**
+**A: Deployment is by far the most expensive transaction (about 2.9M gas). Doing it once means no group ever pays it; creating a trip costs about 327k gas.**
 
 **Q: Why the "dispute window"?**
 **A: It gives people time to dispute an expense logged at the last minute before anyone can force settlement. It's 2 minutes for the demo, and would be 2 days in real use.**
@@ -255,7 +255,7 @@ Every question we expect, with a short answer you can say out loud, in one place
 **A: About 120k gas for a 4-person expense. On mainnet, at an assumed 1 gwei and $3,000 ETH, that's about $0.36, and a whole 4-person trip is about $6. On a layer-2, it's a small fraction of that.**
 
 **Q: What did the optimizations cost you?**
-**A: Deployment went up 5% (paid once, by us), and a member's first top-up vote costs about 19k more. Votes are rare and expenses are constant, so it's the right trade. We also measured a higher optimizer setting, and it wasn't worth it: calls less than 1% cheaper, deployment 29% more expensive.**
+**A: Deployment went up 6% (paid once, by us), and a member's first top-up vote costs about 19k more. Votes are rare and expenses are constant, so it's the right trade. We also measured a higher optimizer setting, and it wasn't worth it: calls less than 1% cheaper, deployment 30% more expensive.**
 
 **Q: Why not batch expenses or use assembly?**
 **A: Batching adds a function the demo doesn't need. Assembly would make the code harder to read, and the rubric weights "does your code clearly do what it says" higher than gas.**
@@ -275,7 +275,7 @@ Every question we expect, with a short answer you can say out loud, in one place
 **A: For Sepolia, yes: MetaMask signs each transaction and pays the deposits and gas. For practice in Remix VM, no: Remix gives you fake accounts with 100 ETH.** A real app would work with any Ethereum wallet.
 
 **Q: What settings did you deploy with?**
-**A: Compiler 0.8.20, optimizer on with 200 runs, EVM version left at default, and constructor argument `120` (a 2-minute dispute window for the demo).**
+**A: Remix's default compiler, Solidity 0.8.34 with EVM `osaka`, with the optimizer turned on (200 runs), and constructor argument `120` (a 2-minute dispute window for the demo).**
 
 **Q: Why does the demo show "Gas estimation failed"?**
 **A: That's the guarantee working. Remix checks whether a transaction would succeed before sending it. When a charge would exceed someone's deposit, it shows the contract's error and we click Cancel, so nobody pays gas for a failed transaction.**
@@ -337,13 +337,14 @@ Every question we expect, with a short answer you can say out loud, in one place
 - Deposit rule: budget ÷ people × 1.2, rounded up
 
 **Gas** (optimizer on)
-- Deploy ≈ 2.93M · create a 4-person trip ≈ 327k · join ≈ 37k
+- Deploy ≈ 2.87M · create a 4-person trip ≈ 327k · join ≈ 37k
 - 4-person expense ≈ 120k (first one ≈ 137k, was 223k) · withdraw ≈ 41k
 - Whole 4-person trip ≈ 1.94M gas ≈ **$6** at 1 gwei and $3,000 ETH
 
 **Testing**
 - 26 automated tests; Remix test plan Parts A–D
-- Contract size: 13.0 KB optimized (limit 24 KB)
+- Contract size: 12.7 KB optimized (limit 24 KB)
+- Compiler: Remix's default 0.8.34 (EVM `osaka`), optimizer on, 200 runs
 
 **Research**
 - 76% of Gen Z fronters not fully repaid · 47% went into debt covering group costs

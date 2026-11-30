@@ -57,7 +57,7 @@ Full details are in [`docs/FUNCTIONS.md`](docs/FUNCTIONS.md). The rubric require
 
 ## Quick start (Remix)
 1. https://remix.ethereum.org → upload `contracts/SplitLock.sol`.
-2. Compile with **0.8.20** (the version we tested) and the EVM version left at default. Enable the optimizer (200 runs) for Sepolia.
+2. Compile with **Remix's defaults: 0.8.34, EVM `osaka`**. Turn the optimizer **on** (Settings → Enable optimization, 200 runs) for Sepolia.
 3. Deploy with constructor argument **`120`** (a 2-minute dispute window for the demo).
 4. Run [`tests/TEST_PLAN.md`](tests/TEST_PLAN.md) in **Remix VM**, then deploy to **Sepolia** with [`demo/REMIX_GUIDE.md`](demo/REMIX_GUIDE.md).
    - Automated version of the same tests: `npm install` once, then `npm test` (optimizer on) and `npm run test:no-optimizer`. Gas table: `npx hardhat run scripts/measure-gas.js`.
@@ -71,8 +71,8 @@ All amounts are in **wei** (0.001 ETH = `1000000000000000`). In Remix's VALUE bo
 
 | | |
 |---|---|
-| ✅ Compiles | Solidity 0.8.20 → 0.8.39, **no warnings**; 21.1 KB unoptimized / 13.0 KB optimized (limit 24 KB) |
-| ✅ Tested | 26 automated tests in `tests/SplitLock.test.js` cover every function and every error. They follow `TEST_PLAN.md` Parts A–D step for step and add a 30-trip random test. All pass on 0.8.20 with Remix's default settings, optimizer off and on (also checked on 0.8.39) |
+| ✅ Compiles | Remix's default Solidity 0.8.34 (EVM `osaka`), **no warnings**; 20.6 KB unoptimized / 12.7 KB optimized (limit 24 KB) |
+| ✅ Tested | 26 automated tests in `tests/SplitLock.test.js` cover every function and every error. They follow `TEST_PLAN.md` Parts A–D step for step and add a 30-trip random test. All pass with Remix's default compiler (0.8.34, `osaka`), optimizer off and on |
 | ✅ Enforced on-chain | the 20% deposit buffer (`createTrip` computes `minDeposit`), and freezing members who won't top up after a majority raise (`voteRaiseMinDeposit`, `MemberFrozen`) |
 | ✅ Money math | in every test trip the payouts summed exactly to the deposits, and the contract ended with a 0 balance |
 | ⚠️ Not audited | class project on testnet only, so not for real funds |
@@ -85,7 +85,7 @@ The contract, tests and docs are final. Don't change `contracts/SplitLock.sol` b
 **Tomorrow (deploy and record):**
 - [ ] Everyone: get SepoliaETH from the faucet now (0.05 per wallet per day). Amounts are in `demo/REMIX_GUIDE.md` §3
 - [ ] Michael: quick run of `TEST_PLAN.md` Part A in Remix VM as a rehearsal (Parts B–D are covered by the automated tests if time is short)
-- [ ] Michael: deploy to Sepolia (compiler 0.8.20, optimizer on, 200 runs, constructor `120`) and fill in the deployment record in `REMIX_GUIDE.md` §4
+- [ ] Michael: deploy to Sepolia (compiler 0.8.34, EVM `osaka`, optimizer on, 200 runs, constructor `120`) and fill in the deployment record in `REMIX_GUIDE.md` §4
 - [ ] Record the < 3-minute demo on Sepolia per `demo/DEMO_SCRIPT.md`. Screenshot the `InsufficientDeposit` popup; optionally run Part D and screenshot `MemberFrozen` for a backup slide
 
 **In parallel (slides and Q&A):**

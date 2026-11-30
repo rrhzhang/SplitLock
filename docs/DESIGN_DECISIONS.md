@@ -81,7 +81,7 @@ The contract can't force anyone to add money, and it doesn't need to. Three rule
 | `reserveExpense` / `confirmExpense` (hold shares, then confirm the price) | It still can't prove *when* anyone paid, which happens off-chain. `addExpense` already works as the reservation and `removeExpense` handles price changes, while a second kind of expense would complicate disputes and settlement votes. |
 | Pay merchants directly from the contract | Almost no merchants accept ETH, the final price is often unknown in advance, and the contract still can't verify what was bought. Possible future work for on-chain ticket sales. |
 
-**Known limitations:** "log first, buy second" is a habit, not a contract rule, because purchases happen off-chain. It protects the *payer*, but it doesn't stop a fake purchase; that's what disputes are for (§3). A raise vote reads every member's vote, so its gas grows with group size (≈ 74k–81k for 4 people, ≈ 616k for 64).
+**Known limitations:** "log first, buy second" is a habit, not a contract rule, because purchases happen off-chain. It protects the *payer*, but it doesn't stop a fake purchase; that's what disputes are for (§3). A raise vote reads every member's vote, so its gas grows with group size (≈ 74k–80k for 4 people, ≈ 540k for 64).
 
 **Future work:** an optional on-chain track record (completed trips, missed top-ups) that organizers could use to ask for a bigger deposit from wallets with no history.
 
@@ -132,7 +132,7 @@ The contract can't see receipts, so someone could log "Concert tickets 0.0045 ET
 
 ## 6. One contract for all trips
 
-We deploy **one** contract that holds many trips (`tripId` 1, 2, 3, …) instead of deploying a new contract per trip. Deployment is by far the most expensive transaction (≈2.9–4.7M gas), so groups never pay it. Creating a trip only costs the storage for that trip (≈330k gas for 4 people).
+We deploy **one** contract that holds many trips (`tripId` 1, 2, 3, …) instead of deploying a new contract per trip. Deployment is by far the most expensive transaction (≈2.9–4.6M gas), so groups never pay it. Creating a trip only costs the storage for that trip (≈327k gas for 4 people).
 
 ---
 

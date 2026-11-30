@@ -8,8 +8,8 @@
 
 1. Open https://remix.ethereum.org → **File Explorer** → create a folder (e.g. `SplitLock`) → upload `contracts/SplitLock.sol`.
 2. **Solidity Compiler** tab:
-   - **Compiler: pick `0.8.20+commit.a1b79de6`.** That's the exact setup our automated tests ran against (with Remix's default EVM version for it), so use it rather than the newest version.
-   - **Advanced Configurations → Enable optimization, runs = 200.** This cuts deployment gas by about 38% and was tested with the same results. Leave the EVM version at **default**.
+   - **Compiler: leave Remix's default, `0.8.34+commit.80d5c536`, with EVM version `osaka`.** That's the exact setup our automated tests and gas measurements use.
+   - **Settings → Enable optimization, runs = 200.** Remix starts with it **off**, so tick it. This cuts deployment gas by about 37% and keeps the contract well under the 24 KB size limit (12.7 KB instead of 20.6 KB). Both were tested with the same results. The settings row should no longer say "no optimizer".
    - Click **Compile SplitLock.sol** → green check ✔.
 
 > **Stack too deep?** You shouldn't see this error. It means someone edited the contract and added too many local variables to one function. Move some of the logic into a `private` helper function, the same way `_addEqualExpense` is split out.
@@ -24,7 +24,7 @@
 
 | Wallet | Needs (demo amounts) |
 |---|---|
-| Deployer | deployment gas: ~2.9M gas with the optimizer on (about 4.7M with it off) |
+| Deployer | deployment gas: ~2.9M gas with the optimizer on (about 4.6M with it off) |
 | Heather | 0.004 deposit + gas |
 | Ronald | 0.005 (0.004 deposit + 0.001 top-up) + gas |
 | Cole | 0.004 + gas |

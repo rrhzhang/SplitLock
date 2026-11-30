@@ -106,7 +106,7 @@ function createTrip(string name, address[] invitees, uint256 estimatedBudget, ui
 **Returns:** the new `tripId`. The first trip is `1`.
 **Emits:** `TripCreated(tripId, organizer, name, estimatedBudget, minDeposit, expensesCloseAt, members)`, then `MemberJoined(tripId, organizer, deposit)`.
 **Fails with:** `InvalidDuration` · `TooManyMembers` · `ZeroAmount` (budget of 0) · `ZeroAddress` · `AlreadyInvited(who)` (an address is listed twice, or the organizer listed themselves) · `DepositTooLow(sent, required)`. `AmountTooLarge` if the deposit or computed minimum is above ~79 billion ETH (never in practice). The invite list is checked before the deposit, so a bad list is reported first.
-**Gas:** ≈ 330k for a 4-person trip.
+**Gas:** ≈ 327k–334k for a 4-person trip.
 
 > **Design note:** the member list is fixed when the trip is created. When you join, you can see exactly who is in the trip. Nobody can add a sock-puppet account later to swing a dispute or a vote. `DESIGN_DECISIONS.md` (section 3) explains why.
 
@@ -152,7 +152,7 @@ function voteRaiseMinDeposit(uint256 tripId, uint256 newMinDeposit) external
 **Who/when:** joined members, while the trip is Open and before `endTime`. The minimum can only go up.
 **Emits:** `MinDepositVoteCast(tripId, member, newMinDeposit, supporters, supportersNeeded)` on every vote, and `MinDepositRaised(tripId, oldMinDeposit, newMinDeposit)` when it passes.
 **Fails with:** `TripNotFound` · `TripNotOpen` · `ExpensesClosed` · `NotAMember(you)` · `MinDepositNotHigher(currentMinDeposit)` · `AmountTooLarge`.
-**Gas:** ≈ 74k for 4 people, ≈ 81k for the vote that raises the minimum (a member's first vote creates a storage slot; changing it later is cheaper). It reads every member's vote, so it grows with group size: ≈ 616k in the 64-member worst case.
+**Gas:** ≈ 74k for 4 people, ≈ 80k for the vote that raises the minimum (a member's first vote creates a storage slot; changing it later is cheaper). It reads every member's vote, so it grows with group size: ≈ 540k in the 64-member worst case.
 
 ---
 
@@ -186,7 +186,7 @@ Include yourself in `participants` if you're also sharing the cost, which is the
 **Returns:** `expenseId`, numbered 1, 2, 3, … within each trip.
 **Emits:** `ExpenseAdded(tripId, expenseId, payer, amount, participants, shares, memo)`. This is the public receipt, and the memo is only stored here.
 **Fails with:** `TripNotOpen` · `ExpensesClosed` · `NotAMember(who)` · `NoParticipants` · `AmountTooSmall` · `DuplicateParticipant(who)` · **`MemberFrozen(who, topUpNeeded)`** · **`InsufficientDeposit(who, topUpNeeded)`** · `AmountTooLarge` (only for amounts above about 79 billion ETH, so never in practice).
-**Gas:** ≈ 121k–127k for 4 people. The first expense in a trip costs ≈ 138k–144k, because the payer's `paid` total is created for the first time. (Each member's `share` shares a storage slot with their deposit, so it never has to be created from scratch. See `GAS_NOTES.md` §4.)
+**Gas:** ≈ 120k–127k for 4 people. The first expense in a trip costs ≈ 137k–144k, because the payer's `paid` total is created for the first time. (Each member's `share` shares a storage slot with their deposit, so it never has to be created from scratch. See `GAS_NOTES.md` §4.)
 
 ### 5. `addExpenseCustom` (custom split)
 ```solidity
@@ -206,7 +206,7 @@ The shares are also saved in storage, so the expense can be reversed exactly lat
 Put quotes around big numbers inside arrays, so the browser doesn't round them.
 
 **Fails with:** everything `addExpense` can fail with (except `AmountTooSmall`), plus `LengthMismatch` and `ZeroShare`.
-**Gas:** ≈ 198k–204k for 3 people.
+**Gas:** ≈ 197k–202k for 3 people.
 
 ### 6. `removeExpense`
 ```solidity

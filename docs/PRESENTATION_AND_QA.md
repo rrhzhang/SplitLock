@@ -92,7 +92,7 @@ A: Their payout stays in the contract for them indefinitely. It doesn't affect a
 A: (0) Each member's deposit, share and flags are packed into one storage slot, so charging someone touches one slot, and their first charge no longer creates a new one (a trip's first expense went from 223k to 137k gas). (1) Each expense is stored in 2 storage slots no matter how many people share it. We use a 64-bit bitmask of "seats" instead of an address array, which is 78% cheaper than arrays for 4 people in our benchmark. (2) Memos live in event logs, which are about 80× cheaper than storage per byte. (3) One contract serves all trips, so nobody pays deployment again. (4) Custom errors instead of long revert strings. (5) Pull payments, so no transaction grows with group size.
 
 **Q: How much does using it cost?**
-A: About 121k gas for a 4-person expense. On mainnet, at an assumed 1 gwei gas price and $3,000 ETH, that's about $0.36, and a whole 4-person trip is about $6 total. We cut that by about 16% by packing each member's deposit and share into one storage slot, and we measured every change before and after. On a layer-2 it's a small fraction of that, which is where a real version should live.
+A: About 120k gas for a 4-person expense. On mainnet, at an assumed 1 gwei gas price and $3,000 ETH, that's about $0.36, and a whole 4-person trip is about $6 total. We cut that by about 16% by packing each member's deposit and share into one storage slot, and we measured every change before and after. On a layer-2 it's a small fraction of that, which is where a real version should live.
 
 **Q: Why a max of 64 members?**
 A: The bitmask is 64 bits. That's plenty for trips, and switching to 256 bits is a one-line change if needed.

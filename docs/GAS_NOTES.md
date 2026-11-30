@@ -4,28 +4,28 @@ Rubric: *"Does it keep gas costs low?"* (10 pts). This page lists what we did to
 
 ## Measured gas per call
 
-Measured by running the contract on a local Ethereum test chain (Hardhat) with the exact steps in `tests/TEST_PLAN.md`. To reproduce, run `npx hardhat run scripts/measure-gas.js` (add `SPLITLOCK_OPTIMIZER=off` in front for the left column). Remix's numbers should be within a few percent of these, because newer EVM versions make some operations slightly cheaper. "Optimizer off" is Remix's default; "on" is Remix → Solidity Compiler → *Advanced Configurations* → **Enable optimization (200 runs)**.
+Measured by running the contract on a local Ethereum test chain (Hardhat) with the exact steps in `tests/TEST_PLAN.md`, compiled with **Remix's default settings: Solidity 0.8.34, EVM version `osaka`**. To reproduce, run `npx hardhat run scripts/measure-gas.js` (add `SPLITLOCK_OPTIMIZER=off` in front for the first column). Remix's numbers should be within a few percent of these. "Optimizer on" is Remix → Solidity Compiler → *Settings* → **Enable optimization (200 runs)**, which is what we deploy with. The last column is the contract *before* we packed member storage (§4), measured with the same compiler.
 
 | Call | Optimizer off | Optimizer on | Before packing (on) |
 |---|---:|---:|---:|
-| **Deploy** (one time, serves every trip) | 4,713,000 | **2,934,310** | 2,782,215 |
-| `createTrip` (organizer + 3 invitees) | 334,211 | 327,455 | 371,083 |
-| `joinTrip` | 38,037 | **37,112** | 58,862 |
-| `topUp` | 32,795 | 31,751 | 33,631 |
-| `addExpense`, 4 people, **first expense in the trip** | 144,393 | **137,365** | 223,420 |
-| `addExpense`, 4 people, later expense | 127,233 | **120,205** | 137,860 |
-| `addExpense`, 2 people | 109,066 | 104,794 | 114,493 |
-| `addExpenseCustom`, 3 people (payer's first expense) | 202,868 | 197,566 | 211,714 |
-| `disputeExpense` (not yet a majority) | 42,933 | 40,531 | 40,549 |
-| `disputeExpense` (reaches majority → voids a 3-person expense) | 77,968 | 73,932 | 74,817 |
-| `removeExpense` (2-person expense) | 65,386 | 63,386 | 62,541 |
-| `voteRaiseMinDeposit`, 4 people (not yet a majority) | 76,044 | 73,993 | 55,094 |
-| `voteRaiseMinDeposit`, 4 people (deciding vote → raises the minimum) | 83,794 | 80,632 | 61,580 |
-| `voteRaiseMinDeposit`, 64 people (deciding vote, worst case) | 738,776 | 616,074 | 600,562 |
-| `voteToSettle` | 39,844 | 38,049 | 38,045 |
-| `voteToSettle` (deciding vote → settles) | 44,595 | 42,567 | 42,563 |
-| `forceSettle` | 31,891 | 31,090 | 31,096 |
-| `withdraw` | 41,952 | 40,611 | 44,679 |
+| **Deploy** (one time, serves every trip) | 4,592,524 | **2,872,486** | 2,720,176 |
+| `createTrip` (organizer + 3 invitees) | 333,653 | 327,237 | 370,869 |
+| `joinTrip` | 38,007 | **37,104** | 58,855 |
+| `topUp` | 32,758 | 31,742 | 33,621 |
+| `addExpense`, 4 people, **first expense in the trip** | 143,665 | **137,061** | 223,121 |
+| `addExpense`, 4 people, later expense | 126,505 | **119,901** | 137,561 |
+| `addExpense`, 2 people | 108,656 | 104,606 | 114,310 |
+| `addExpenseCustom`, 3 people (payer's first expense) | 202,279 | 197,324 | 211,273 |
+| `disputeExpense` (not yet a majority) | 42,868 | 40,516 | 40,534 |
+| `disputeExpense` (reaches majority → voids a 3-person expense) | 77,827 | 73,869 | 74,774 |
+| `removeExpense` (2-person expense) | 65,303 | 63,340 | 62,510 |
+| `voteRaiseMinDeposit`, 4 people (not yet a majority) | 75,483 | 73,714 | 54,803 |
+| `voteRaiseMinDeposit`, 4 people (deciding vote → raises the minimum) | 82,490 | 79,963 | 60,899 |
+| `voteRaiseMinDeposit`, 64 people (deciding vote, worst case) | 594,606 | 540,517 | 524,813 |
+| `voteToSettle` | 39,805 | 38,039 | 38,035 |
+| `voteToSettle` (deciding vote → settles) | 44,552 | 42,556 | 42,552 |
+| `forceSettle` | 31,865 | 31,082 | 31,088 |
+| `withdraw` | 41,909 | 40,601 | 44,669 |
 
 *The last digits shift by a few gas from run to run, because addresses differ and zero bytes in the input data are cheaper than non-zero bytes. Treat these as ± a few dozen gas.*
 
@@ -33,21 +33,21 @@ Measured by running the contract on a local Ethereum test chain (Hardhat) with t
 
 | What a group does | Before | After | Saved |
 |---|---:|---:|---:|
-| First 4-person expense of a trip | 223,420 | 137,365 | **−39%** |
-| Every later 4-person expense | 137,860 | 120,205 | **−13%** |
-| Each friend joining | 58,862 | 37,112 | **−37%** |
-| Creating a 4-person trip | 371,083 | 327,455 | −12% |
-| Each withdrawal | 44,679 | 40,611 | −9% |
+| First 4-person expense of a trip | 223,121 | 137,061 | **−39%** |
+| Every later 4-person expense | 137,561 | 119,901 | **−13%** |
+| Each friend joining | 58,855 | 37,104 | **−37%** |
+| Creating a 4-person trip | 370,869 | 327,237 | −12% |
+| Each withdrawal | 44,669 | 40,601 | −9% |
 | A whole 4-person trip (see "Turning gas into dollars") | ≈ 2.31M | ≈ 1.94M | **−16%** |
 
 **The trade-offs, measured honestly:**
-- Deployment went up 5% (2.78M → 2.93M), because the contract now checks that amounts fit the smaller number type. It's paid once, by us, not by groups.
+- Deployment went up 6% (2.72M → 2.87M), because the contract now checks that amounts fit the smaller number type. It's paid once, by us, not by groups.
 - A member's **first** raise vote costs about 19,000 more (55k → 74k), because their vote now lives in the second member slot, which starts empty. Raise votes only happen when a trip runs over budget, while expenses happen all the time, so this is the right trade.
 - Everything else is within a few hundred gas of before.
 
 **Why is the first expense still more expensive than later ones?** Writing to a storage slot for the first time (0 → non-zero) costs 20,000 gas, but updating a slot that's already non-zero costs about 2,900–5,000. Before packing, the first expense created every participant's `share` slot (4 × 20,000). Now `share` lives in the slot that joining already filled, so only the payer's `paid` slot is new.
 
-**Optimizer settings:** turn the optimizer **on** with the default **200 runs** for the Sepolia deployment. It shrinks the deployed bytecode from 21.1 KB to 13.0 KB (the limit is 24 KB) and cuts deployment gas by about 38%. We also measured **10,000 runs** (which tells the compiler to favor cheaper calls over a cheaper deployment): every call got less than 1% cheaper, but deployment went up 29% (2.93M → 3.80M). Not worth it, so we kept 200. Both optimizer on and off pass the same automated tests (`npm test` and `npm run test:no-optimizer`).
+**Optimizer settings:** Remix starts with the optimizer **off**. Turn it **on** with the default **200 runs** for the Sepolia deployment. It shrinks the deployed bytecode from 20.6 KB to 12.7 KB (the limit is 24 KB) and cuts deployment gas by about 37%. We also measured **10,000 runs** (which tells the compiler to favor cheaper calls over a cheaper deployment): every call got less than 1% cheaper, but deployment went up 30% (2.87M → 3.74M). Not worth it, so we kept 200. Both optimizer on and off pass the same automated tests (`npm test` and `npm run test:no-optimizer`).
 
 ## What we did to keep gas low
 
@@ -101,7 +101,7 @@ Errors like `InsufficientDeposit(who, topUpNeeded)` are encoded as a 4-byte sele
 Settlement doesn't loop over the group sending ETH. Each member pays the gas for their own `withdraw` (≈41k), and no single transaction grows with group size.
 
 ### 7. Bounded loops
-Every loop that writes storage is bounded by the participants passed in (max 64). The loops that walk all members (`_potOf`, `_listParticipants`) are only used by **view** functions, which are free when called from Remix or a website. The one exception is `voteRaiseMinDeposit`, which has to read every member's vote to find the amount a majority agreed to. It only *reads* one slot per member (a non-zero vote already proves the member joined, so it doesn't need to read their other slot) and never writes in the loop. It costs about 74k–81k gas for a 4-person trip and about 616k at the 64-member maximum.
+Every loop that writes storage is bounded by the participants passed in (max 64). The loops that walk all members (`_potOf`, `_listParticipants`) are only used by **view** functions, which are free when called from Remix or a website. The one exception is `voteRaiseMinDeposit`, which has to read every member's vote to find the amount a majority agreed to. It only *reads* one slot per member (a non-zero vote already proves the member joined, so it doesn't need to read their other slot) and never writes in the loop. It costs about 74k–80k gas for a 4-person trip and about 540k at the 64-member maximum.
 
 ### 8. `immutable` and `constant`
 `DISPUTE_WINDOW` is `immutable`, and `MAX_MEMBERS`/`MAX_TRIP_LENGTH`/`BUFFER_PERCENT` are `constant`. They're baked into the bytecode, so reading them costs no storage read.
@@ -111,7 +111,7 @@ Every loop that writes storage is bounded by the participants passed in (max 64)
 `cost in ETH = gas used × gas price (in gwei) × 0.000000001`
 
 Example, **assuming** a 1 gwei gas price and ETH at $3,000 (check a live gas tracker on presentation day, because both change constantly):
-- one 4-person expense (~121,000 gas) is about 0.00012 ETH, or about **$0.36**
+- one 4-person expense (~120,000 gas) is about 0.00012 ETH, or about **$0.36**
 - a whole 4-person trip (create + 3 joins + 10 expenses + 3 votes + 4 withdrawals ≈ 1.94M gas, down from ≈ 2.31M before packing) is about 0.0019 ETH, or **about $6 for the entire group** (about $1.50 each)
 
 Being honest: on Ethereum mainnet that's roughly the price of a month of Splitwise Pro. On a layer-2 network the same transactions typically cost a small fraction of that, which is why a production version would deploy to an L2 (see `DESIGN_DECISIONS.md` §8–9). Either way, the group gets something Splitwise doesn't offer: **guaranteed repayment**.
