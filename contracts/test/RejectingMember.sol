@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.20;
 
-// TEST-ONLY helper (not part of the project, don't upload to Remix): a trip member whose address
-// refuses ETH, used to check that withdraw() reverts with TransferFailed without affecting others.
 interface ISplitLock {
     function joinTrip(uint256 tripId) external payable;
     function voteToSettle(uint256 tripId) external;
     function withdraw(uint256 tripId) external;
 }
 
+/// @dev Test fixture, not deployed: a trip member that rejects ETH, used to check that withdraw()
+///      reverts with TransferFailed for this member without affecting anyone else.
 contract RejectingMember {
     ISplitLock private immutable splitLock;
 

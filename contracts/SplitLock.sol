@@ -1,129 +1,65 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.20;
 
-/*
- ╔══════════════════════════════════════════════════════════════════════════╗
- ║  SplitLock: Splitwise for group trips, with settlement that can't be     ║
- ║  skipped                                                                 ║
- ║  MGT 4074 Final Project (Fall 2026). Testnet only, not audited.          ║
- ║  Team: Ronald Zhang · Cole Parker · Heather Partridge · Michael Bell     ║
- ╚══════════════════════════════════════════════════════════════════════════╝
-
- THE PROBLEM
-   Splitwise tracks who owes whom, but nothing makes anyone pay. At the end of a
-   trip, the people who fronted money have to chase everyone else.
-
- THE IDEA
-   1. SETUP: The organizer creates a trip, lists the members, and gives an
-      estimated shared budget. The contract sets the minimum deposit to
-      budget ÷ members + a 20% buffer. Each member joins by putting at least
-      that much into the contract (escrow). Unused money comes back at the end.
-   2. LEDGER: Whoever pays for something logs it. They are credited, and each
-      person sharing the cost is charged a share. The split is equal or custom.
-   3. GUARANTEE: Nobody can be charged more than they have deposited. If a
-      charge would go over, that person has to top up first. Every debt is
-      therefore covered before it exists.
-   3b. TOP-UP VOTE: If the trip is costing more than planned, a majority can
-      vote to raise the minimum deposit. Anyone below the new minimum is
-      FROZEN: they can't be charged for anything new until they top up. A
-      refusal never becomes a debt; they still withdraw what they're owed.
-   4. DISPUTES: If most of the people charged for an expense say it's fake or
-      wrong, the expense is cancelled automatically.
-   5. SETTLEMENT: A majority vote closes the trip. If the vote never passes,
-      anyone can close it after the deadline plus the dispute window.
-   6. PAYOUT: Each member withdraws  deposit + what they paid - their share.
-      These payouts always add up to exactly the money in escrow.
-
- UNITS: every amount is in wei (1 ETH = 1,000,000,000,000,000,000 wei).
-   0.001 ETH = 1000000000000000 wei
-
- WHO OWNS WHAT (from our HW4 division of labor)
-   Heather: trip setup + settlement   (createTrip, joinTrip, topUp, voteRaiseMinDeposit, voteToSettle, forceSettle, withdraw)
-   Ronald : ledger + balance math     (addExpense, addExpenseCustom, removeExpense, disputeExpense, getBalance)
-   Michael: deployment, testing, demo (view functions used in the demo, tests/TEST_PLAN.md)
-   Cole   : slides, research          (docs/RESEARCH.md)
-*/
-
 contract SplitLock {
-    // ═══════════════════════════════════════════════════════════════════════
-    //                               DATA TYPES
-    // ═══════════════════════════════════════════════════════════════════════
-
     enum Status { Open, Settled }
 
-    /// One trip/event. Fields are ordered so small values share storage slots (cheaper gas).
+    /// One trip. Small fields are ordered so they share storage slots.
     struct Trip {
-        string  name;            // e.g. "Spring Break Savannah"
+        string  name;            // display name
         address organizer;       // whoever called createTrip
-        uint64  endTime;         // unix time after which no NEW expenses can be logged
+        uint64  endTime;         // no NEW expenses after this unix time
         uint8   joinedCount;     // members who have deposited
         Status  status;          // Open -> Settled (one way)
         uint32  expenseCount;    // expense ids run 1..expenseCount
-        uint32  ledgerVersion;   // goes up by 1 whenever an expense is added or removed
+        uint32  ledgerVersion;   // +1 whenever an expense is added or removed
         uint32  votesVersion;    // which ledgerVersion the current settle votes are for
         uint8   settleVotes;     // votes cast for the current ledgerVersion
-        uint96  minDeposit;      // minimum deposit (wei). Set from the budget at creation; can only go UP, by majority vote.
-                                 // Packed with the expense counters above, which addExpense touches anyway, so the
-                                 // frozen check in _charge reads a slot that's already loaded.
-        address[] members;       // everyone invited, in seat order (seat number = array index)
+        uint96  minDeposit;      // can only go up (by vote); shares a slot with the counters above
+        address[] members;       // everyone invited, in seat order (seat = array index)
     }
 
-    /// One member's position inside one trip: 2 storage slots.
-    /// Everything _charge needs (joined, seat, deposit, share) sits in ONE slot, so charging a member reads
-    /// and writes a single slot. That slot is already non-zero from joining, so a member's first charge is a
-    /// cheap update (~2,900 gas) instead of creating a new slot (20,000 gas).
-    /// uint96 holds up to ~79 billion ETH, far more than exists; overflow reverts instead of wrapping.
+    /// One member of one trip: 2 storage slots. Everything _charge needs is in slot 0, so a charge
+    /// touches one slot, and a member's first charge updates it instead of creating a new one.
+    /// uint96 holds ~79 billion ETH; amounts are range-checked before narrowing (_toUint96).
     struct Member {
-        uint96  deposit;         // 12 bytes ┐ slot 0: ETH this member has put into escrow
-        uint96  share;           // 12 bytes │         total of this member's shares of group costs (debits)
-        uint32  votedVersion;    //  4 bytes │         ledgerVersion this member last voted to settle on (0 = never)
-        uint8   seat;            //  1 byte  │         position in trip.members, also this member's bit in the bitmasks
-        bool    invited;         //  1 byte  │
-        bool    joined;          //  1 byte  │
-        bool    withdrawn;       //  1 byte  ┘
-        uint96  paid;            // 12 bytes ┐ slot 1: total this member paid FOR the group (credits)
-        uint96  minDepositVote;  // 12 bytes ┘         highest minDeposit this member has agreed to (0 = none)
+        uint96  deposit;         // slot 0: ETH in escrow
+        uint96  share;           //         total charged to them (debits)
+        uint32  votedVersion;    //         ledgerVersion they last voted to settle on (0 = never)
+        uint8   seat;            //         index in trip.members = their bit in the bitmasks
+        bool    invited;
+        bool    joined;
+        bool    withdrawn;
+        uint96  paid;            // slot 1: total they paid for the group (credits)
+        uint96  minDepositVote;  //         highest minDeposit they agreed to (0 = none)
     }
 
-    /// One logged expense. Packed into 2 storage slots, whatever the group size.
-    /// "Who shares this cost" is a 64-bit bitmask: bit k = 1 means seat k is charged.
+    /// One expense: 2 storage slots whatever the group size. Participants are a 64-bit bitmask
+    /// (bit k = seat k is charged) instead of an address array.
     struct Expense {
-        address payer;           // 20 bytes ┐ slot 0
-        uint96  amount;          // 12 bytes ┘ total charged (wei)
-        uint64  participants;    //  8 bytes ┐ slot 1: bitmask of seats sharing the cost
-        uint64  disputedBy;      //  8 bytes │         bitmask of seats that disputed it
-        uint8   participantCount;//  1 byte  │
-        uint8   disputeCount;    //  1 byte  │
-        bool    isCustom;        //  1 byte  │ false = equal split, true = custom amounts
-        bool    active;          //  1 byte  ┘ false once removed or voided
+        address payer;           // slot 0
+        uint96  amount;          //         total charged
+        uint64  participants;    // slot 1: bitmask of seats charged
+        uint64  disputedBy;      //         bitmask of seats that disputed
+        uint8   participantCount;
+        uint8   disputeCount;
+        bool    isCustom;        //         false = equal split
+        bool    active;          //         false once removed or voided
     }
 
-    // ═══════════════════════════════════════════════════════════════════════
-    //                                STORAGE
-    // ═══════════════════════════════════════════════════════════════════════
+    uint8   public constant MAX_MEMBERS = 64;            // bitmask width
+    uint64  public constant MAX_TRIP_LENGTH = 365 days;
+    uint256 public constant BUFFER_PERCENT = 20;         // added on top of budget ÷ people
 
-    uint8  public constant MAX_MEMBERS = 64;            // the bitmasks are 64 bits wide
-    uint64 public constant MAX_TRIP_LENGTH = 365 days;  // stops a trip from locking funds forever
-    uint256 public constant BUFFER_PERCENT = 20;        // minDeposit = budget ÷ members × (100 + 20)%
-
-    /// Extra time after a trip's endTime during which expenses can still be disputed
-    /// before anyone may force settlement. Set once at deployment
-    /// (e.g. 120 seconds for the class demo, 2 days = 172800 for real use).
+    /// Grace period after `endTime` for late disputes before {forceSettle} is allowed.
+    /// Set at deployment, e.g. 120 for testing or 172800 (2 days) in production.
     uint64 public immutable DISPUTE_WINDOW;
 
     uint256 public tripCount;                                              // trip ids run 1..tripCount
-    mapping(uint256 => Trip) private _trips;                               // tripId => Trip
-    mapping(uint256 => mapping(address => Member)) private _members;      // tripId => member => Member
-    mapping(uint256 => mapping(uint256 => Expense)) private _expenses;    // tripId => expenseId => Expense
-    mapping(uint256 => mapping(uint256 => mapping(uint256 => uint256))) private _customShares;
-    //      tripId  =>          expenseId =>        seat    => share   (only written for custom splits)
-
-    // ═══════════════════════════════════════════════════════════════════════
-    //                                 EVENTS
-    // Events are the trip's permanent, public receipt history (shown in Remix
-    // logs and on Etherscan). Text such as memos lives here, not in storage,
-    // because logs cost far less gas than storage.
-    // ═══════════════════════════════════════════════════════════════════════
+    mapping(uint256 => Trip) private _trips;
+    mapping(uint256 => mapping(address => Member)) private _members;      // tripId => member
+    mapping(uint256 => mapping(uint256 => Expense)) private _expenses;    // tripId => expenseId
+    mapping(uint256 => mapping(uint256 => mapping(uint256 => uint256))) private _customShares; // tripId => expenseId => seat => share
 
     event TripCreated(uint256 indexed tripId, address indexed organizer, string name, uint256 estimatedBudget, uint256 minDeposit, uint64 expensesCloseAt, address[] members);
     event MemberJoined(uint256 indexed tripId, address indexed member, uint256 deposit);
@@ -137,35 +73,29 @@ contract SplitLock {
     event TripSettled(uint256 indexed tripId, bool byDeadline);
     event Withdrawn(uint256 indexed tripId, address indexed member, uint256 amount);
 
-    // ═══════════════════════════════════════════════════════════════════════
-    //                                 ERRORS
-    // Custom errors are cheaper than require("long text") and still show up
-    // by name in Remix when a transaction fails.
-    // ═══════════════════════════════════════════════════════════════════════
-
     error TripNotFound();
-    error TripNotOpen();                                   // trip already settled
-    error TripNotSettled();                                // can't withdraw yet
-    error InvalidDuration();                               // 0 or longer than MAX_TRIP_LENGTH
-    error TooManyMembers();                                // more than MAX_MEMBERS
+    error TripNotOpen();                                   // already settled
+    error TripNotSettled();
+    error InvalidDuration();                               // 0 or over MAX_TRIP_LENGTH
+    error TooManyMembers();
     error ZeroAddress();
-    error AlreadyInvited(address who);                     // same address listed twice
+    error AlreadyInvited(address who);
     error NotInvited();
     error AlreadyJoined();
-    error NotAMember(address who);                         // not invited, or invited but hasn't deposited
+    error NotAMember(address who);                         // not invited, or hasn't deposited
     error DepositTooLow(uint256 sent, uint256 required);
     error ZeroAmount();
-    error ExpensesClosed();                                // past the trip's endTime
+    error ExpensesClosed();                                // past endTime
     error NoParticipants();
-    error LengthMismatch();                                // participants[] and shares[] differ in length
+    error LengthMismatch();
     error ZeroShare();
-    error AmountTooSmall();                                // equal split would give everyone 0 wei
-    error AmountTooLarge();
+    error AmountTooSmall();                                // equal split would charge 0 wei each
+    error AmountTooLarge();                                // above the uint96 storage limit
     error DuplicateParticipant(address who);
-    error InsufficientDeposit(address who, uint256 topUpNeeded);   // THE settlement guarantee
-    error MemberFrozen(address who, uint256 topUpNeeded);          // deposit is below the (raised) minDeposit
-    error MinDepositNotHigher(uint256 currentMinDeposit);          // a vote must propose a higher minimum
-    error ExpenseNotActive();                              // doesn't exist, or already removed/voided
+    error InsufficientDeposit(address who, uint256 topUpNeeded);   // the settlement guarantee
+    error MemberFrozen(address who, uint256 topUpNeeded);          // deposit below a raised minimum
+    error MinDepositNotHigher(uint256 currentMinDeposit);
+    error ExpenseNotActive();                              // never existed, or removed/voided
     error NotPayer();
     error NotAParticipant();
     error PayerCannotDispute();
@@ -176,28 +106,18 @@ contract SplitLock {
     error NothingToWithdraw();
     error TransferFailed();
 
-    // ═══════════════════════════════════════════════════════════════════════
-    //                               CONSTRUCTOR
-    // ═══════════════════════════════════════════════════════════════════════
-
-    /// @param disputeWindowSeconds  grace period after a trip ends before anyone can force settlement
+    /// @param disputeWindowSeconds  value for {DISPUTE_WINDOW}
     constructor(uint64 disputeWindowSeconds) {
         DISPUTE_WINDOW = disputeWindowSeconds;
     }
 
-    // ═══════════════════════════════════════════════════════════════════════
-    //                     1) TRIP SETUP  (owner: Heather)
-    // ═══════════════════════════════════════════════════════════════════════
-
-    /// @notice Start a trip. The caller becomes the organizer and joins right away with msg.value as their deposit.
-    ///         The contract sets the minimum deposit from the budget, so every trip gets the same 20% buffer:
-    ///             minDeposit = estimatedBudget ÷ (invitees + 1) × 1.2   (rounded up to the next wei)
-    ///         Example: 0.01 ETH budget, 4 people → 0.0025 × 1.2 = 0.003 ETH each.
-    /// @param name             trip name, e.g. "Spring Break Savannah"
-    /// @param invitees         the other members' wallet addresses (the organizer is added automatically)
-    /// @param estimatedBudget  expected total of SHARED costs for the whole group (wei)
-    /// @param durationSeconds  how long expenses can be logged, e.g. 86400 = 1 day
-    /// @return tripId          the new trip's id (1, 2, 3, ...)
+    /// @notice Creates a trip. The caller becomes the organizer and joins with `msg.value` as their deposit.
+    /// @dev `minDeposit` is derived via {minDepositFor}, so the buffer cannot be skipped. The member list is
+    ///      final: nobody can be added later, which keeps dispute and settle majorities from being diluted.
+    /// @param invitees         other members, excluding the caller (who takes seat 0)
+    /// @param estimatedBudget  expected total of shared costs for the whole group, in wei
+    /// @param durationSeconds  how long expenses can be recorded, up to {MAX_TRIP_LENGTH}
+    /// @return tripId          the new trip's id, starting at 1
     function createTrip(
         string calldata name,
         address[] calldata invitees,
@@ -217,14 +137,11 @@ contract SplitLock {
         t.minDeposit = _toUint96(minDeposit);
         t.ledgerVersion = 1;
 
-        // Seats: organizer = seat 0, invitees = seats 1, 2, 3, ...
-        _addSeat(t, tripId, msg.sender);
+        _addSeat(t, tripId, msg.sender);                                     // organizer = seat 0
         for (uint256 i; i < invitees.length; ++i) {
             _addSeat(t, tripId, invitees[i]);
         }
 
-        // The organizer joins immediately with their deposit (checked after the seats, so a bad
-        // invitee list is reported first).
         if (msg.value < minDeposit) revert DepositTooLow(msg.value, minDeposit);
         Member storage org = _members[tripId][msg.sender];
         org.joined = true;
@@ -235,15 +152,16 @@ contract SplitLock {
         emit MemberJoined(tripId, msg.sender, msg.value);
     }
 
-    /// @notice The deposit rule, public so anyone can check it before creating a trip:
-    ///         budget ÷ people × (100 + BUFFER_PERCENT) / 100, rounded UP so the buffer is never short.
+    /// @notice Minimum deposit for a trip: `estimatedBudget ÷ people × (100 + BUFFER_PERCENT)%`, rounded up.
+    /// @dev Exposed so callers can preview the value before {createTrip}. Reverts if `people` is 0.
     function minDepositFor(uint256 estimatedBudget, uint256 people) public pure returns (uint256) {
         if (people == 0) revert NoParticipants();
         uint256 denominator = people * 100;
         return (estimatedBudget * (100 + BUFFER_PERCENT) + denominator - 1) / denominator;
     }
 
-    /// @notice Join a trip you were invited to by sending at least the minimum deposit (put the amount in Remix's VALUE box).
+    /// @notice Joins an invited caller to the trip, with `msg.value` as their deposit.
+    /// @dev Requires at least the current `minDeposit`, which may have been raised since creation.
     function joinTrip(uint256 tripId) external payable {
         Trip storage t = _openTrip(tripId);
         Member storage m = _members[tripId][msg.sender];
@@ -257,8 +175,8 @@ contract SplitLock {
         emit MemberJoined(tripId, msg.sender, msg.value);
     }
 
-    /// @notice Add more ETH to your deposit, so that more costs can be charged to you.
-    ///         If you were frozen by a raised minimum, topping up to it unfreezes you immediately.
+    /// @notice Adds `msg.value` to the caller's deposit.
+    /// @dev Reaching the current `minDeposit` unfreezes the caller; no separate step is needed.
     function topUp(uint256 tripId) external payable {
         _openTrip(tripId);
         Member storage m = _joinedMember(tripId, msg.sender);
@@ -268,14 +186,11 @@ contract SplitLock {
         emit DepositAdded(tripId, msg.sender, msg.value, m.deposit);
     }
 
-    /// @notice Vote to raise everyone's minimum deposit (the trip is costing more than planned).
-    ///         Your vote means "I agree to a minimum of up to `newMinDeposit`" (so it also counts as
-    ///         agreeing to any smaller raise). The new minimum becomes the HIGHEST amount that more than
-    ///         half of the joined members have agreed to, as soon as one exists.
-    ///         Anyone whose deposit is below it is FROZEN: no new expense can include them until they
-    ///         top up. Nothing already charged changes, and frozen members still vote, dispute and withdraw.
-    /// @dev    The minimum can only go up, and only while expenses can still be logged. Voting again replaces
-    ///         your earlier vote. A member who refuses can't block the vote; they can only fail to reach it.
+    /// @notice Records the caller's agreement to raise the trip's minimum deposit to at most `newMinDeposit`.
+    /// @dev A vote for X also counts toward any raise below X. The minimum becomes the highest amount agreed
+    ///      to by a majority of joined members (see {_minDepositTally}). Members whose deposit is then below it
+    ///      are frozen out of new expenses until they top up; existing charges are unaffected. Only allowed
+    ///      before `endTime`, and only upward. A new vote replaces the caller's previous one.
     function voteRaiseMinDeposit(uint256 tripId, uint256 newMinDeposit) external {
         Trip storage t = _openTrip(tripId);
         if (block.timestamp >= t.endTime) revert ExpensesClosed();
@@ -290,21 +205,16 @@ contract SplitLock {
         emit MinDepositVoteCast(tripId, msg.sender, newMinDeposit, supporters, needed);
 
         if (agreed > oldMin) {
-            t.minDeposit = uint96(agreed);            // safe: every vote was checked to fit in uint96
+            t.minDeposit = uint96(agreed);            // every vote was range-checked above
             emit MinDepositRaised(tripId, oldMin, agreed);
         }
     }
 
-    // ═══════════════════════════════════════════════════════════════════════
-    //                  2) EXPENSE LEDGER  (owner: Ronald)
-    // ═══════════════════════════════════════════════════════════════════════
-
-    /// @notice Log something YOU paid for, split EQUALLY among `participants` (include yourself if you share it).
-    /// @dev    If `amount` doesn't divide evenly, the leftover (fewer wei than there are participants,
-    ///         a tiny fraction of a cent) is not charged. The amount recorded is share × count.
-    /// @param amount        total cost in wei
-    /// @param participants  members who share the cost (must have joined)
-    /// @param memo          description, e.g. "Airbnb 2 nights" (stored in the event log only)
+    /// @notice Records a payment made by the caller, split equally among `participants`.
+    /// @dev The caller is always the payer and must list themselves to share the cost. Any remainder of
+    ///      `amount / participants.length` is not charged, so the recorded total is `share × count`.
+    ///      Reverts if any participant is frozen or cannot cover their share (see {_charge}).
+    /// @param memo  free-text description, emitted in {ExpenseAdded} but not stored
     function addExpense(
         uint256 tripId,
         uint256 amount,
@@ -317,9 +227,9 @@ contract SplitLock {
         emit ExpenseAdded(tripId, expenseId, msg.sender, charged, participants, shares, memo);
     }
 
-    /// @notice Log something YOU paid for, with a CUSTOM amount for each participant.
-    ///         Example: participants = [A, B], shares = [40e15, 15e15]  (A had the steak, B had a salad).
-    ///         The expense total is the sum of the shares.
+    /// @notice Records a payment made by the caller, charging `shares[i]` to `participants[i]`.
+    /// @dev The recorded total is the sum of `shares`. Per-participant shares are stored so the expense can be
+    ///      reversed exactly, which makes this more expensive than {addExpense}.
     function addExpenseCustom(
         uint256 tripId,
         address[] calldata participants,
@@ -331,8 +241,8 @@ contract SplitLock {
         emit ExpenseAdded(tripId, expenseId, msg.sender, total, participants, shares, memo);
     }
 
-    /// @notice The payer takes back their own expense (typo, duplicate, refund) and every charge is reversed.
-    ///         Allowed any time before settlement.
+    /// @notice Retracts an expense recorded by the caller, reversing every charge and the caller's credit.
+    /// @dev Allowed until settlement, including after `endTime`. Starts a new settle-vote round.
     function removeExpense(uint256 tripId, uint256 expenseId) external {
         Trip storage t = _openTrip(tripId);
         Expense storage e = _activeExpense(tripId, expenseId);
@@ -342,9 +252,9 @@ contract SplitLock {
         emit ExpenseRemoved(tripId, expenseId, false);
     }
 
-    /// @notice Object to an expense you were charged for. Once a strict majority of the people charged
-    ///         (not counting the payer) object, the expense is voided and every charge is reversed.
-    ///         This stops anyone from logging a fake expense to drain the group's deposits.
+    /// @notice Registers the caller's objection to an expense they were charged for.
+    /// @dev The expense is voided once a strict majority of those charged, excluding the payer, have objected.
+    ///      The payer cannot dispute. Allowed until settlement, including the window after `endTime`.
     function disputeExpense(uint256 tripId, uint256 expenseId) external {
         Trip storage t = _openTrip(tripId);
         Expense storage e = _activeExpense(tripId, expenseId);
@@ -366,27 +276,22 @@ contract SplitLock {
         }
     }
 
-    /// @notice Splitwise-style balance: what `member` paid for the group minus their share of the costs.
-    ///         Positive = the group owes them. Negative = they owe the group (already covered by their deposit).
+    /// @notice Net position of `member`: `paid − share`. Positive means the group owes them; negative means
+    ///         they owe the group (already covered by their deposit). Returns 0 for non-members.
     function getBalance(uint256 tripId, address member) external view returns (int256) {
         _trip(tripId);
         Member storage m = _members[tripId][member];
         return int256(uint256(m.paid)) - int256(uint256(m.share));
     }
 
-    // ═══════════════════════════════════════════════════════════════════════
-    //                    3) SETTLEMENT  (owner: Heather)
-    // ═══════════════════════════════════════════════════════════════════════
-
-    /// @notice Vote to close the trip. When more than half of the joined members have voted, it settles.
-    /// @dev    Votes are tied to the current version of the ledger. If anyone adds or removes an expense,
-    ///         earlier votes stop counting and a new round starts, so nobody can slip in an expense
-    ///         right before the deciding vote.
+    /// @notice Votes to close the trip, which settles once more than half of joined members have voted.
+    /// @dev Votes are bound to the current `ledgerVersion`: any added, removed or voided expense starts a new
+    ///      round, so an expense cannot be slipped in before the deciding vote. Does not wait for `endTime`.
     function voteToSettle(uint256 tripId) external {
         Trip storage t = _openTrip(tripId);
         Member storage m = _joinedMember(tripId, msg.sender);
 
-        if (t.votesVersion != t.ledgerVersion) {      // the ledger changed since the last votes, so start over
+        if (t.votesVersion != t.ledgerVersion) {      // ledger changed since the last votes: start over
             t.votesVersion = t.ledgerVersion;
             t.settleVotes = 0;
         }
@@ -400,8 +305,8 @@ contract SplitLock {
         if (t.settleVotes >= needed) _settle(t, tripId, false);
     }
 
-    /// @notice Fallback if the vote never passes: after endTime + DISPUTE_WINDOW, any member can close the trip.
-    ///         This means one stubborn debtor can't keep everyone's money locked up.
+    /// @notice Closes the trip without a vote once `endTime + DISPUTE_WINDOW` has passed.
+    /// @dev Ensures funds cannot be held indefinitely by members who never vote. Callable by any member.
     function forceSettle(uint256 tripId) external {
         Trip storage t = _openTrip(tripId);
         _joinedMember(tripId, msg.sender);
@@ -411,30 +316,25 @@ contract SplitLock {
         _settle(t, tripId, true);
     }
 
-    /// @notice After settlement, collect your payout:  deposit + paid - share.
-    /// @dev    Pull payments: each member withdraws their own money. No loop sends ETH to everyone,
-    ///         so one bad recipient can't block the others. The state is updated BEFORE the ETH
-    ///         is sent (checks-effects-interactions), which blocks re-entrancy.
+    /// @notice Sends the caller their payout, `deposit + paid − share`, after the trip has settled.
+    /// @dev Pull-based, so a recipient that rejects ETH affects only itself. State is updated before the
+    ///      transfer (checks-effects-interactions) to prevent re-entrancy.
     function withdraw(uint256 tripId) external {
         Trip storage t = _trip(tripId);
         if (t.status != Status.Settled) revert TripNotSettled();
         Member storage m = _joinedMember(tripId, msg.sender);
         if (m.withdrawn) revert AlreadyWithdrawn();
 
-        uint256 payout = uint256(m.deposit) + m.paid - m.share;   // never negative: share <= deposit is always enforced
+        uint256 payout = uint256(m.deposit) + m.paid - m.share;   // never negative: share <= deposit always
         if (payout == 0) revert NothingToWithdraw();
 
-        m.withdrawn = true;                               // effects first...
-        (bool ok, ) = payable(msg.sender).call{value: payout}("");   // ...then the interaction
+        m.withdrawn = true;
+        (bool ok, ) = payable(msg.sender).call{value: payout}("");
         if (!ok) revert TransferFailed();
         emit Withdrawn(tripId, msg.sender, payout);
     }
 
-    // ═══════════════════════════════════════════════════════════════════════
-    //            4) READ-ONLY VIEWS (free to call; used for the demo)
-    // ═══════════════════════════════════════════════════════════════════════
-
-    /// @notice Trip overview. `pot` = ETH still held in escrow for this trip.
+    /// @notice Summary of a trip. `minDeposit` is the current minimum; `pot` is the ETH still held for it.
     function getTrip(uint256 tripId) external view returns (
         string memory name,
         address organizer,
@@ -456,7 +356,8 @@ contract SplitLock {
         settled = t.status == Status.Settled;
     }
 
-    /// @notice Where the trip stands on closing: votes in the current round and the key times.
+    /// @notice Settle-vote progress and the trip's deadlines (unix seconds).
+    /// @dev `votes` counts only the current round, so it resets to 0 after any ledger change.
     function getSettlementInfo(uint256 tripId) external view returns (
         bool settled,
         uint256 votes,
@@ -472,23 +373,14 @@ contract SplitLock {
         forceSettleAllowedAt = uint256(t.endTime) + DISPUTE_WINDOW;
     }
 
-    /// @notice Everyone invited to the trip, in seat order (seat 0 = organizer).
+    /// @notice All invited addresses in seat order; seat 0 is the organizer.
     function getMembers(uint256 tripId) external view returns (address[] memory) {
         return _trip(tripId).members;
     }
 
-    /// @notice One member's full picture.
-    /// @return joined         has deposited
-    /// @return deposit        ETH in escrow from this member
-    /// @return paid           what they paid for the group
-    /// @return share          their share of group costs
-    /// @return balance        paid - share (positive = owed money, negative = owes money)
-    /// @return payout         what withdraw() will send them (0 once withdrawn)
-    /// @return spendingRoom   how much more can be charged to them before they must top up
-    /// @return votedThisRound has voted to settle on the current ledger
-    /// @return withdrawn      has already withdrawn
-    /// @return frozen         deposit is below the trip's current minDeposit, so no new expense can include them
-    ///                        until they top up by (minDeposit - deposit)
+    /// @notice Full state of one member, plus the values derived from it.
+    /// @dev `balance = paid − share`; `payout` is what {withdraw} would send (0 once withdrawn);
+    ///      `spendingRoom = deposit − share`; `frozen` means `deposit` is below the current `minDeposit`.
     function getMemberInfo(uint256 tripId, address member) external view returns (
         bool joined,
         uint256 deposit,
@@ -515,7 +407,8 @@ contract SplitLock {
         frozen = m.joined && m.deposit < t.minDeposit;
     }
 
-    /// @notice Details of one expense, including who was charged how much.
+    /// @notice One expense with its participants and their shares, in seat order.
+    /// @dev Removed or voided expenses remain readable with `active = false`; unused ids revert.
     function getExpense(uint256 tripId, uint256 expenseId) external view returns (
         address payer,
         uint256 amount,
@@ -538,11 +431,7 @@ contract SplitLock {
         (participants, shares) = _listParticipants(tripId, expenseId, e);
     }
 
-    // ═══════════════════════════════════════════════════════════════════════
-    //                         INTERNAL HELPERS
-    // ═══════════════════════════════════════════════════════════════════════
-
-    /// Adds `who` to the next free seat.
+    /// Assigns `who` the next seat. Rejects the zero address and duplicates, including the organizer.
     function _addSeat(Trip storage t, uint256 tripId, address who) private {
         if (who == address(0)) revert ZeroAddress();
         Member storage m = _members[tripId][who];
@@ -552,14 +441,14 @@ contract SplitLock {
         t.members.push(who);
     }
 
-    /// Checks shared by both addExpense functions: trip is open, still before endTime, and the caller has joined.
+    /// Preconditions shared by both expense paths: trip open, before `endTime`, caller has joined.
     function _beginExpense(uint256 tripId) private view returns (Trip storage t, Member storage payer) {
         t = _openTrip(tripId);
         if (block.timestamp >= t.endTime) revert ExpensesClosed();
         payer = _joinedMember(tripId, msg.sender);
     }
 
-    /// Body of addExpense (kept separate so Solidity doesn't hit "stack too deep").
+    /// Implements {addExpense}; a separate function to stay within the EVM stack limit.
     function _addEqualExpense(uint256 tripId, uint256 amount, address[] calldata participants)
         private
         returns (uint256 expenseId, uint256 charged, uint256[] memory shares)
@@ -576,11 +465,11 @@ contract SplitLock {
             (mask, ) = _charge(tripId, mask, participants[i], share);
             shares[i] = share;
         }
-        charged = share * count;                 // any indivisible leftover (< count wei) is not charged
+        charged = share * count;                 // the leftover (< count wei) isn't charged
         expenseId = _recordExpense(t, tripId, payer, charged, mask, count, false);
     }
 
-    /// Body of addExpenseCustom.
+    /// Implements {addExpenseCustom}.
     function _addCustomExpense(uint256 tripId, address[] calldata participants, uint256[] calldata shares)
         private
         returns (uint256 expenseId, uint256 total)
@@ -595,8 +484,7 @@ contract SplitLock {
         _recordExpense(t, tripId, payer, total, mask, participants.length, true);
     }
 
-    /// Charges each participant their own share, saves the shares so the expense can be reversed later,
-    /// and adds up the total in the same pass.
+    /// Charges each participant their share, stores it for exact reversal, and returns the total.
     function _chargeCustom(uint256 tripId, uint256 expenseId, address[] calldata participants, uint256[] calldata shares)
         private
         returns (uint64 mask, uint256 total)
@@ -611,9 +499,9 @@ contract SplitLock {
         }
     }
 
-    /// THE CORE RULE: adds `amount` to `who`'s share, but only if they aren't frozen and their deposit
-    /// still covers their total share. This is what makes settlement guaranteed: no one can owe more
-    /// than they have locked in.
+    /// Adds `amount` to `who`'s share, enforcing the contract's invariant `share <= deposit`.
+    /// Also rejects non-members, duplicates within one expense, and frozen members. For a frozen member,
+    /// `topUpNeeded` covers both unfreezing and this charge, so a single top-up always suffices.
     function _charge(uint256 tripId, uint64 mask, address who, uint256 amount)
         private
         returns (uint64 newMask, uint8 seat)
@@ -627,19 +515,17 @@ contract SplitLock {
         uint256 deposit = m.deposit;
         uint256 newShare = uint256(m.share) + amount;
 
-        // Frozen: the group voted the minimum above this member's deposit and they haven't topped up.
-        // The top-up reported is enough to unfreeze them AND cover this charge, so one top-up is enough.
         uint256 minDeposit = _trips[tripId].minDeposit;
         if (deposit < minDeposit) {
             uint256 required = newShare > minDeposit ? newShare : minDeposit;
             revert MemberFrozen(who, required - deposit);
         }
         if (newShare > deposit) revert InsufficientDeposit(who, newShare - deposit);
-        m.share = uint96(newShare);                // safe: newShare <= deposit, which is a uint96
+        m.share = uint96(newShare);                // fits: newShare <= deposit, a uint96
         newMask = mask | bit;
     }
 
-    /// Credits the payer and stores the expense (2 storage slots).
+    /// Credits the payer, stores the expense, and increments `ledgerVersion`.
     function _recordExpense(
         Trip storage t,
         uint256 tripId,
@@ -650,29 +536,29 @@ contract SplitLock {
         bool isCustom
     ) private returns (uint256 expenseId) {
         if (amount > type(uint96).max) revert AmountTooLarge();
-        payer.paid += uint96(amount);        // amount was just checked to fit; the += itself reverts on overflow
+        payer.paid += uint96(amount);            // the += itself reverts on overflow
         expenseId = ++t.expenseCount;
         _expenses[tripId][expenseId] = Expense({
             payer: msg.sender,
             amount: uint96(amount),
             participants: mask,
             disputedBy: 0,
-            participantCount: uint8(count),   // count <= 64, guaranteed by the duplicate check in _charge
+            participantCount: uint8(count),       // <= 64, enforced by the duplicate check in _charge
             disputeCount: 0,
             isCustom: isCustom,
             active: true
         });
-        t.ledgerVersion += 1;                // the ledger changed, so earlier settle votes stop counting
+        t.ledgerVersion += 1;
     }
 
-    /// Undoes every charge and the payer's credit. Used by removeExpense and by a successful dispute.
+    /// Reverses every charge and the payer's credit, then increments `ledgerVersion`.
+    /// Shared by {removeExpense} and a successful {disputeExpense}.
     function _reverseExpense(Trip storage t, uint256 tripId, uint256 expenseId, Expense storage e) private {
         e.active = false;
         bool custom = e.isCustom;
         uint256 equalShare = custom ? 0 : uint256(e.amount) / e.participantCount;
         uint64 mask = e.participants;
 
-        // Walk the bitmask: seat 0, 1, 2, ... and stop when no bits are left.
         for (uint256 seat; mask != 0; ++seat) {
             if (mask & 1 == 1) {
                 uint256 s = custom ? _customShares[tripId][expenseId][seat] : equalShare;
@@ -681,13 +567,12 @@ contract SplitLock {
             mask >>= 1;
         }
         _members[tripId][e.payer].paid -= e.amount;
-        t.ledgerVersion += 1;                // the ledger changed, so earlier settle votes stop counting
+        t.ledgerVersion += 1;
     }
 
-    /// Reads every joined member's raise vote once. Returns how many agreed to at least `amount` (for the
-    /// event), and `agreed`: the highest vote that at least `needed` members agreed to (0 if none is above
-    /// `currentMin`). That is simply the `needed`-th largest vote. Groups are small (≤ 64), so a plain
-    /// count over the votes in memory is cheaper and easier to check than sorting.
+    /// Counts raise votes. Returns `supporters`, the votes of at least `amount`, and `agreed`, the highest
+    /// amount at least `needed` members support (the needed-th largest vote), or 0 if there is none.
+    /// Votes at or below `currentMin` are ignored. Only joined members can vote, so the joined flag is not read.
     function _minDepositTally(Trip storage t, uint256 tripId, uint256 currentMin, uint256 amount, uint256 needed)
         private
         view
@@ -697,15 +582,13 @@ contract SplitLock {
         uint256[] memory votes = new uint256[](seats.length);
         uint256 n;
         for (uint256 i; i < seats.length; ++i) {
-            // Only joined members can vote, so a non-zero vote already implies "joined"; skipping that
-            // check means one storage read per member instead of two.
             uint256 v = _members[tripId][seats[i]].minDepositVote;
-            if (v > currentMin) {                      // votes at or below the current minimum are used up
+            if (v > currentMin) {
                 votes[n++] = v;
                 if (v >= amount) ++supporters;
             }
         }
-        if (n < needed) return (supporters, 0);        // not enough live votes for any raise
+        if (n < needed) return (supporters, 0);
         for (uint256 i; i < n; ++i) {
             uint256 candidate = votes[i];
             if (candidate <= agreed) continue;
@@ -715,7 +598,7 @@ contract SplitLock {
         }
     }
 
-    /// Strict majority of the people charged, NOT counting the payer.
+    /// Number of disputes that voids `e`: a strict majority of those charged, excluding the payer.
     function _disputesNeeded(uint256 tripId, Expense storage e) private view returns (uint256) {
         uint256 others = e.participantCount;
         uint64 payerBit = uint64(1) << _members[tripId][e.payer].seat;
@@ -723,12 +606,13 @@ contract SplitLock {
         return others / 2 + 1;
     }
 
+    /// Marks the trip settled, which is final and enables {withdraw}.
     function _settle(Trip storage t, uint256 tripId, bool byDeadline) private {
         t.status = Status.Settled;
         emit TripSettled(tripId, byDeadline);
     }
 
-    /// Escrow still held for a trip: the sum of payouts not yet withdrawn.
+    /// ETH still held for a trip: the sum of payouts not yet withdrawn. Iterates all members; views only.
     function _potOf(Trip storage t, uint256 tripId) private view returns (uint256 pot) {
         for (uint256 i; i < t.members.length; ++i) {
             Member storage m = _members[tripId][t.members[i]];
@@ -736,7 +620,7 @@ contract SplitLock {
         }
     }
 
-    /// Turns an expense's bitmask back into addresses and amounts (for getExpense).
+    /// Expands an expense's participant bitmask into addresses and shares, for {getExpense}.
     function _listParticipants(uint256 tripId, uint256 expenseId, Expense storage e)
         private
         view
@@ -757,27 +641,31 @@ contract SplitLock {
         }
     }
 
-    /// Narrows an ETH amount to the uint96 used in storage, reverting instead of silently cutting it off.
+    /// Narrows an amount to the uint96 storage type, reverting instead of truncating.
     function _toUint96(uint256 x) private pure returns (uint96) {
         if (x > type(uint96).max) revert AmountTooLarge();
         return uint96(x);
     }
 
+    /// Loads a trip, reverting if it does not exist.
     function _trip(uint256 tripId) private view returns (Trip storage t) {
         t = _trips[tripId];
         if (t.organizer == address(0)) revert TripNotFound();
     }
 
+    /// Loads a trip that has not settled.
     function _openTrip(uint256 tripId) private view returns (Trip storage t) {
         t = _trip(tripId);
         if (t.status != Status.Open) revert TripNotOpen();
     }
 
+    /// Loads a member who has joined (deposited).
     function _joinedMember(uint256 tripId, address who) private view returns (Member storage m) {
         m = _members[tripId][who];
         if (!m.joined) revert NotAMember(who);
     }
 
+    /// Loads an expense that has not been removed or voided.
     function _activeExpense(uint256 tripId, uint256 expenseId) private view returns (Expense storage e) {
         e = _expenses[tripId][expenseId];
         if (!e.active) revert ExpenseNotActive();

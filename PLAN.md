@@ -10,7 +10,7 @@ SplitLock/
 ├── PLAN.md                      ← you are here: file map, functions, testing, status, to-dos, rubric
 ├── MASTER_QA.md                 ← every likely question with a short answer, in one place (start here for Q&A prep)
 ├── contracts/
-│   ├── SplitLock.sol            ← THE smart contract (upload this to Remix). Heavily commented.
+│   ├── SplitLock.sol            ← THE smart contract (upload this to Remix). Each function has a short doc comment.
 │   └── test/RejectingMember.sol ← test-only helper (a wallet that refuses ETH); don't upload
 ├── docs/
 │   ├── FUNCTIONS.md             ← every function: what it does, who can call it, inputs, errors, events, gas

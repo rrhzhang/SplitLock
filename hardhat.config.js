@@ -1,5 +1,5 @@
-// Hardhat is only used for the automated tests. The team still compiles and deploys in Remix
-// (see demo/REMIX_GUIDE.md and tests/TEST_PLAN.md).
+// Hardhat runs the automated tests and gas measurements. Deployment uses Remix (see demo/REMIX_GUIDE.md).
+// Compiler defaults match Remix's; override with SOLC_VERSION, SPLITLOCK_EVM, SPLITLOCK_OPTIMIZER=off, SPLITLOCK_RUNS.
 require("@nomicfoundation/hardhat-toolbox");
 
 module.exports = {
