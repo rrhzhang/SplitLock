@@ -1,7 +1,6 @@
 # 🔒 SplitLock
 ### Splitwise that actually collects. *Split it. Lock it. Settle it.*
 
-**MGT 4074 Final Project (Smart Contract option), Fall 2026: ROUGH DRAFT**
 Team: Ronald Zhang · Cole Parker · Heather Partridge · Michael Bell (Section A)
 
 ---
