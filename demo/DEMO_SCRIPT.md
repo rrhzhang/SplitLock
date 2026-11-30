@@ -9,6 +9,8 @@ Inputs are exactly Part A of `tests/TEST_PLAN.md`, which has already been verifi
 ---
 
 ### Before recording (off camera)
+> **Where the VALUE box is:** depending on your Remix version, it's either in the **Deploy** tab (above the Deploy button) **or** at the bottom of the contract card in **Deployed Contracts** (under "Low level interaction"). In newer versions, the Deploy-tab box only applies to deploying. If the terminal shows `value: 0 wei` after a deposit, you used the wrong box: set it in the other place and send again.
+
 - Contract deployed with `120` (see `REMIX_GUIDE.md`).
 - **Heather:** `createTrip("Spring Break Savannah", [Ronald, Cole, Michael], 10000000000000000, 86400)` with VALUE 0.004 ETH. The third input is the **estimated budget** (0.01 ETH); the contract sets the minimum deposit to 0.01 ÷ 4 × 1.2 = 0.003 ETH.
 - **Ronald, Cole, Michael:** `joinTrip(1)` with VALUE 0.004 ETH each.

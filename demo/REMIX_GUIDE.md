@@ -18,6 +18,8 @@
 
 **Deploy & Run Transactions** → Environment **Remix VM** → type `120` next to **Deploy** → Deploy. Then run `tests/TEST_PLAN.md`.
 
+> **Where the VALUE box is:** depending on your Remix version, it's either in the **Deploy** tab (above the Deploy button) **or** at the bottom of the contract card in **Deployed Contracts** (under "Low level interaction"). In newer versions, the Deploy-tab box only applies to deploying. If the terminal shows `value: 0 wei` after a deposit, you used the wrong box: set it in the other place and send again.
+
 ## 3. Deploy to Sepolia
 
 **Before you start, each wallet needs SepoliaETH.** Use the faucet from HW2, https://cloud.google.com/application/web3/faucet/ethereum/sepolia (0.05 SepoliaETH per wallet per 24 h).
@@ -64,4 +66,5 @@ Verifying shows the readable code on Etherscan, which looks good in the presenta
 - **Arrays:** `["0xabc…","0xdef…"]`, with double quotes around each address. An empty array is `[]`.
 - **Big numbers inside arrays:** put them in quotes, `["1500000000000000","500000000000000"]`, so the browser doesn't round them.
 - **VALUE:** set it only for `createTrip`, `joinTrip`, and `topUp`, and **set it back to 0** afterward.
+- **Where the VALUE box is:** depending on your Remix version, it's either in the **Deploy** tab (above the Deploy button) **or** at the bottom of the contract card in **Deployed Contracts** (under "Low level interaction"). In newer versions, the Deploy-tab box only applies to deploying. If the terminal shows `value: 0 wei` after a deposit, you used the wrong box: set it in the other place and send again.
 - **Times:** `getSettlementInfo` returns unix timestamps. Paste one into https://www.epochconverter.com to read it.

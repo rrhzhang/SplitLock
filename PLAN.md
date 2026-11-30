@@ -63,7 +63,7 @@ Full details are in [`docs/FUNCTIONS.md`](docs/FUNCTIONS.md). The rubric require
    - Automated version of the same tests: `npm install` once, then `npm test` (optimizer on) and `npm run test:no-optimizer`. Gas table: `npx hardhat run scripts/measure-gas.js`.
 5. Record the demo with [`demo/DEMO_SCRIPT.md`](demo/DEMO_SCRIPT.md).
 
-All amounts are in **wei** (0.001 ETH = `1000000000000000`). In Remix's VALUE box you can type `4` and choose **Finney** for 0.004 ETH.
+All amounts are in **wei** (0.001 ETH = `1000000000000000`). In Remix's VALUE box you can type `4` and choose **Finney** for 0.004 ETH. The VALUE box is either in the **Deploy** tab or at the bottom of the contract card in **Deployed Contracts**, depending on your Remix version.
 
 ---
 

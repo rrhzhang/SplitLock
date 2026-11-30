@@ -5,6 +5,7 @@ This document covers every public function in `contracts/SplitLock.sol`: what it
 > **Units:** every amount is in **wei**. 1 ETH = 10¹⁸ wei.
 > 0.001 ETH = `1000000000000000` · 0.004 ETH = `4000000000000000`.
 > In Remix's **VALUE** box you can type `4` and pick **Finney** (1 Finney = 0.001 ETH) instead of typing all the zeros.
+> The VALUE box is either in the **Deploy** tab or at the bottom of the contract card in **Deployed Contracts**, depending on your Remix version. If a deposit shows `value: 0 wei` in the terminal, use the other one.
 
 **Rubric check:** the assignment asks for at least 2N = **8 interoperable functions** for our 4-person group. SplitLock has **11 functions that change state** and **7 read-only views**, plus the constructor. They run in a chain: `createTrip → joinTrip → addExpense… → (voteRaiseMinDeposit → topUp) → voteToSettle → withdraw`, and the views report on every step.
 

@@ -52,6 +52,8 @@ PARKING    ["0x5B38Da6a701c568545dCfcB03FcB875f56beddC4","0xAb8483F64d9C6d1EcF9b
 
 (No Finney option in your Remix? Type the full wei number and pick **Wei**.) **Reset VALUE to 0 after payable calls**, or your next non-payable call will fail.
 
+**Where the VALUE box is:** depending on your Remix version, it's either in the **Deploy** tab (above the Deploy button) **or** at the bottom of the contract card in **Deployed Contracts** (under "Low level interaction"). In newer versions, the Deploy-tab box only applies to deploying. If the terminal shows `value: 0 wei` after a deposit, you used the wrong box: set it in the other place and send again.
+
 **Reading results:** a ✅ step should show a green check in the terminal. A ❌ step should show *"Error provided by the contract: <ErrorName>"* followed by its parameters. Expand a transaction in the terminal to see its **logs** (events).
 
 ---
