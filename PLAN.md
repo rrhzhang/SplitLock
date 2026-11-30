@@ -70,7 +70,7 @@ All amounts are in **wei** (0.001 ETH = `1000000000000000`). In Remix's VALUE bo
 
 | | |
 |---|---|
-| ✅ Compiles | Solidity 0.8.20 → 0.8.39, **no warnings**; 19.4 KB unoptimized / 12.3 KB optimized (limit 24 KB) |
+| ✅ Compiles | Solidity 0.8.20 → 0.8.39, **no warnings**; 21.1 KB unoptimized / 13.0 KB optimized (limit 24 KB) |
 | ✅ Tested | 24 automated tests in `tests/SplitLock.test.js` cover every function and every error. They follow `TEST_PLAN.md` Parts A–D step for step and add a 30-trip random test. All pass on 0.8.20 and 0.8.39 with the optimizer off and on |
 | ✅ Enforced on-chain | the 20% deposit buffer (`createTrip` computes `minDeposit`), and freezing members who won't top up after a majority raise (`voteRaiseMinDeposit`, `MemberFrozen`) |
 | ✅ Money math | in every test trip the payouts summed exactly to the deposits, and the contract ended with a 0 balance |
@@ -94,7 +94,7 @@ All amounts are in **wei** (0.001 ETH = `1000000000000000`). In Remix's VALUE bo
 | Concept: sound economics (10) | `RESEARCH.md` §3, `DESIGN_DECISIONS.md` §2 (payouts always balance; deposit buffer and top-up vote enforced on-chain) |
 | Execution: runs smoothly (15) | `TEST_PLAN.md` (verified by `tests/SplitLock.test.js`), `REMIX_GUIDE.md` |
 | Execution: code does what it says (15) | commented contract + `FUNCTIONS.md` |
-| Execution: low gas (10) | `GAS_NOTES.md` (2-slot expenses, events for text, one deployment) |
+| Execution: low gas (10) | `GAS_NOTES.md` (measured before/after: packed member storage cut a trip's first expense by 38%; 2-slot expenses, events for text, one deployment) |
 | Marketing (10) | name, tagline, logo idea in `PRESENTATION_AND_QA.md` |
 | Q&A (10) | `PRESENTATION_AND_QA.md` |
 | File submission (10) | this folder = what we present |

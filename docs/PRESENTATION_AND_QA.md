@@ -13,7 +13,7 @@ The course AI policy says *"AI did it" is not an acceptable answer*, and everyon
 | 1:15–1:50 | **SplitLock in one picture:** deposit → log → dispute → vote → withdraw. The rule: *you can never owe more than you put in*. One line on economics: *the contract sets deposit = budget ÷ people + 20%, and unused money comes back* (see slide text below) | Heather | Concept: blockchain strengths, sound economics |
 | 1:50–4:40 | **Demo** (pre-recorded, < 3:00) per `demo/DEMO_SCRIPT.md` | Michael (narrates) | Execution: runs smoothly |
 | 4:40–5:20 | **Under the hood:** 11 state-changing functions + 7 views; payouts always sum to deposits; majority disputes; vote reset; majority top-up vote freezes refusers; pull payments | Ronald | Execution: code does what it says |
-| 5:20–5:45 | **Gas:** 2-slot expense records (78% cheaper than arrays for a 4-person expense), memos in event logs, one contract for all trips | Ronald | Execution: low gas |
+| 5:20–5:45 | **Gas:** packed member storage (a trip's first expense went from 223k to 138k gas, −38%, measured), 2-slot expense records (78% cheaper than arrays for a 4-person expense), memos in event logs, one contract for all trips | Ronald | Execution: low gas |
 | 5:45–6:00 | **Next steps:** USDC stablecoin, L2, simple web front end. Logo plus a "Split it. Lock it. Settle it." closer | Heather | Marketing |
 
 **Economics slide text (Cole, for the 1:15–1:50 slide or a backup slide):**
@@ -87,7 +87,7 @@ A: Their payout stays in the contract for them indefinitely. It doesn't affect a
 A: (1) Each expense is stored in 2 storage slots no matter how many people share it. We use a 64-bit bitmask of "seats" instead of an address array, which is 78% cheaper than arrays for 4 people in our benchmark. (2) Memos live in event logs, which are about 80× cheaper than storage per byte. (3) One contract serves all trips, so nobody pays deployment again. (4) Custom errors instead of long revert strings. (5) Pull payments, so no transaction grows with group size.
 
 **Q: How much does using it cost?**
-A: About 140k gas for a 4-person expense. On mainnet, at an assumed 1 gwei gas price and $3,000 ETH, that's about $0.42, and a whole 4-person trip is about $7 total. On a layer-2 it's a small fraction of that, which is where a real version should live.
+A: About 121k gas for a 4-person expense. On mainnet, at an assumed 1 gwei gas price and $3,000 ETH, that's about $0.36, and a whole 4-person trip is about $6 total. We cut that by about 16% by packing each member's deposit and share into one storage slot, and we measured every change before and after. On a layer-2 it's a small fraction of that, which is where a real version should live.
 
 **Q: Why a max of 64 members?**
 A: The bitmask is 64 bits. That's plenty for trips, and switching to 256 bits is a one-line change if needed.

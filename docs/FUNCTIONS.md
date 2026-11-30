@@ -105,8 +105,8 @@ function createTrip(string name, address[] invitees, uint256 estimatedBudget, ui
 
 **Returns:** the new `tripId`. The first trip is `1`.
 **Emits:** `TripCreated(tripId, organizer, name, estimatedBudget, minDeposit, expensesCloseAt, members)`, then `MemberJoined(tripId, organizer, deposit)`.
-**Fails with:** `InvalidDuration` · `TooManyMembers` · `ZeroAmount` (budget of 0) · `ZeroAddress` · `AlreadyInvited(who)` (an address is listed twice, or the organizer listed themselves) · `DepositTooLow(sent, required)`. The invite list is checked before the deposit, so a bad list is reported first.
-**Gas:** ≈ 371k–378k for a 4-person trip.
+**Fails with:** `InvalidDuration` · `TooManyMembers` · `ZeroAmount` (budget of 0) · `ZeroAddress` · `AlreadyInvited(who)` (an address is listed twice, or the organizer listed themselves) · `DepositTooLow(sent, required)`. `AmountTooLarge` if the deposit or computed minimum is above ~79 billion ETH (never in practice). The invite list is checked before the deposit, so a bad list is reported first.
+**Gas:** ≈ 330k for a 4-person trip.
 
 > **Design note:** the member list is fixed when the trip is created. When you join, you can see exactly who is in the trip. Nobody can add a sock-puppet account later to swing a dispute or a vote. `DESIGN_DECISIONS.md` (section 3) explains why.
 
@@ -117,8 +117,8 @@ function joinTrip(uint256 tripId) external payable
 **What it does:** an invited address deposits at least the **current** `minDeposit` and becomes a **joined member**. Depositing more is allowed and the full amount is recorded. Only joined members can log expenses, be charged, vote, or withdraw. If the group already raised the minimum (3b), late joiners need the raised amount.
 **Who/when:** invited addresses only, while the trip is Open.
 **Emits:** `MemberJoined(tripId, member, deposit)`.
-**Fails with:** `TripNotFound` · `TripNotOpen` · `NotInvited` · `AlreadyJoined` · `DepositTooLow(sent, required)`.
-**Gas:** ≈ 60k.
+**Fails with:** `TripNotFound` · `TripNotOpen` · `NotInvited` · `AlreadyJoined` · `DepositTooLow(sent, required)` · `AmountTooLarge` (above ~79 billion ETH, never in practice).
+**Gas:** ≈ 38k.
 
 ### 3. `topUp`
 ```solidity
@@ -127,8 +127,8 @@ function topUp(uint256 tripId) external payable
 **What it does:** adds `msg.value` to your deposit. You need this when an expense fails with `InsufficientDeposit(you, topUpNeeded)` or `MemberFrozen(you, topUpNeeded)`. Both errors tell you exactly how much to add. Topping up to the new minimum unfreezes you immediately; there's no separate step.
 **Who/when:** joined members, while the trip is Open.
 **Emits:** `DepositAdded(tripId, member, amount, newDeposit)`.
-**Fails with:** `TripNotFound` · `TripNotOpen` · `NotAMember(you)` · `ZeroAmount`.
-**Gas:** ≈ 34k.
+**Fails with:** `TripNotFound` · `TripNotOpen` · `NotAMember(you)` · `ZeroAmount` · `AmountTooLarge` (total deposit above ~79 billion ETH).
+**Gas:** ≈ 32k–33k.
 
 ### 3b. `voteRaiseMinDeposit`
 ```solidity
@@ -152,7 +152,7 @@ function voteRaiseMinDeposit(uint256 tripId, uint256 newMinDeposit) external
 **Who/when:** joined members, while the trip is Open and before `endTime`. The minimum can only go up.
 **Emits:** `MinDepositVoteCast(tripId, member, newMinDeposit, supporters, supportersNeeded)` on every vote, and `MinDepositRaised(tripId, oldMinDeposit, newMinDeposit)` when it passes.
 **Fails with:** `TripNotFound` · `TripNotOpen` · `ExpensesClosed` · `NotAMember(you)` · `MinDepositNotHigher(currentMinDeposit)` · `AmountTooLarge`.
-**Gas:** ≈ 55k for 4 people, ≈ 62k for the vote that raises the minimum. It reads every member's vote, so it grows with group size: ≈ 600k in the 64-member worst case.
+**Gas:** ≈ 74k for 4 people, ≈ 81k for the vote that raises the minimum (a member's first vote creates a storage slot; changing it later is cheaper). It reads every member's vote, so it grows with group size: ≈ 616k in the 64-member worst case.
 
 ---
 
@@ -186,7 +186,7 @@ Include yourself in `participants` if you're also sharing the cost, which is the
 **Returns:** `expenseId`, numbered 1, 2, 3, … within each trip.
 **Emits:** `ExpenseAdded(tripId, expenseId, payer, amount, participants, shares, memo)`. This is the public receipt, and the memo is only stored here.
 **Fails with:** `TripNotOpen` · `ExpensesClosed` · `NotAMember(who)` · `NoParticipants` · `AmountTooSmall` · `DuplicateParticipant(who)` · **`MemberFrozen(who, topUpNeeded)`** · **`InsufficientDeposit(who, topUpNeeded)`** · `AmountTooLarge` (only for amounts above about 79 billion ETH, so never in practice).
-**Gas:** ≈ 140k for 4 people. The first expense in a trip costs ≈ 225k, because every member's running total goes from 0 to non-zero for the first time.
+**Gas:** ≈ 121k–127k for 4 people. The first expense in a trip costs ≈ 138k–144k, because the payer's `paid` total is created for the first time. (Each member's `share` shares a storage slot with their deposit, so it never has to be created from scratch. See `GAS_NOTES.md` §4.)
 
 ### 5. `addExpenseCustom` (custom split)
 ```solidity
@@ -206,7 +206,7 @@ The shares are also saved in storage, so the expense can be reversed exactly lat
 Put quotes around big numbers inside arrays, so the browser doesn't round them.
 
 **Fails with:** everything `addExpense` can fail with (except `AmountTooSmall`), plus `LengthMismatch` and `ZeroShare`.
-**Gas:** ≈ 212k–216k for 3 people.
+**Gas:** ≈ 198k–204k for 3 people.
 
 ### 6. `removeExpense`
 ```solidity
@@ -216,7 +216,7 @@ function removeExpense(uint256 tripId, uint256 expenseId) external
 **Who/when:** only the payer, any time before settlement (including after `endTime`).
 **Emits:** `ExpenseRemoved(tripId, expenseId, false)`.
 **Fails with:** `TripNotOpen` · `ExpenseNotActive` (doesn't exist, or already removed/voided) · `NotPayer`.
-**Gas:** ≈ 65k for a 2-person expense. The cost grows a little with each participant.
+**Gas:** ≈ 63k–65k for a 2-person expense. The cost grows a little with each participant.
 
 ### 7. `disputeExpense`
 ```solidity
@@ -236,7 +236,7 @@ function disputeExpense(uint256 tripId, uint256 expenseId) external
 **Who/when:** people charged by that expense, any time before settlement. This includes the dispute window after `endTime`.
 **Emits:** `ExpenseDisputed(tripId, expenseId, member, disputes, disputesNeeded)`, and `ExpenseRemoved(tripId, expenseId, true)` when the expense is voided.
 **Fails with:** `TripNotOpen` · `ExpenseNotActive` · `NotAMember` · `NotAParticipant` · `PayerCannotDispute` · `AlreadyDisputed`.
-**Gas:** ≈ 43k for a dispute that doesn't void, ≈ 79k for the one that voids a 3-person expense.
+**Gas:** ≈ 41k–43k for a dispute that doesn't void, ≈ 74k–78k for the one that voids a 3-person expense.
 
 ### 12. `getBalance`
 ```solidity
@@ -259,7 +259,7 @@ function voteToSettle(uint256 tripId) external
 **Who/when:** joined members, while the trip is Open. You don't have to wait for `endTime`.
 **Emits:** `SettleVoteCast(tripId, member, votes, votesNeeded)`, and `TripSettled(tripId, false)` on the deciding vote.
 **Fails with:** `TripNotOpen` · `NotAMember` · `AlreadyVoted`.
-**Gas:** ≈ 40k, or ≈ 44k for the deciding vote.
+**Gas:** ≈ 38k–40k, or ≈ 43k–45k for the deciding vote.
 
 ### 9. `forceSettle`
 ```solidity
@@ -269,7 +269,7 @@ function forceSettle(uint256 tripId) external
 **Who/when:** joined members, after `endTime + DISPUTE_WINDOW`. `getSettlementInfo` shows the exact time.
 **Emits:** `TripSettled(tripId, true)`.
 **Fails with:** `TripNotOpen` · `NotAMember` · `TooEarly(allowedAt)`. The error reports the unix time when it becomes allowed.
-**Gas:** ≈ 32k.
+**Gas:** ≈ 31k–32k.
 
 ### 10. `withdraw`
 ```solidity
@@ -282,7 +282,7 @@ function withdraw(uint256 tripId) external
 **Who/when:** joined members, after the trip is Settled, once each.
 **Emits:** `Withdrawn(tripId, member, amount)`.
 **Fails with:** `TripNotSettled` · `NotAMember` · `AlreadyWithdrawn` · `NothingToWithdraw` (your payout is 0, because your whole deposit covered your share) · `TransferFailed` (your address can't receive ETH; nobody else is affected).
-**Gas:** ≈ 46k.
+**Gas:** ≈ 41k–42k.
 
 ### 11. `constructor`
 ```solidity
@@ -341,6 +341,7 @@ The deposit rule `createTrip` uses, exposed so anyone can check it before creati
 | `LengthMismatch` | `participants` and `shares` have different lengths | match them up |
 | `ZeroShare` | a custom share of 0 | leave that person out instead |
 | `AmountTooSmall` | equal split would charge everyone 0 wei | larger amount |
+| `AmountTooLarge` | an amount above ~79 billion ETH (the `uint96` storage limit; more ETH than exists) | use a real amount |
 | `DuplicateParticipant(who)` | someone listed twice | remove the duplicate |
 | **`InsufficientDeposit(who, topUpNeeded)`** | this charge would push `who` past their deposit | **`who` calls `topUp` with ≥ `topUpNeeded`, then retry** |
 | **`MemberFrozen(who, topUpNeeded)`** | the group raised the minimum and `who` hasn't topped up to it | `who` tops up ≥ `topUpNeeded`, **or** log the expense without them |

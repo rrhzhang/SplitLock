@@ -6,7 +6,7 @@ module.exports = {
   solidity: {
     version: process.env.SOLC_VERSION || "0.8.20",   // the lowest version the contract supports
     settings: {
-      optimizer: { enabled: process.env.SPLITLOCK_OPTIMIZER !== "off", runs: 200 },
+      optimizer: { enabled: process.env.SPLITLOCK_OPTIMIZER !== "off", runs: Number(process.env.SPLITLOCK_RUNS || 200) },
     },
   },
   paths: { tests: "./tests" },

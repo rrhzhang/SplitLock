@@ -62,21 +62,27 @@ contract SplitLock {
         uint32  ledgerVersion;   // goes up by 1 whenever an expense is added or removed
         uint32  votesVersion;    // which ledgerVersion the current settle votes are for
         uint8   settleVotes;     // votes cast for the current ledgerVersion
-        uint256 minDeposit;      // minimum deposit (wei). Set from the budget at creation; can only go UP, by majority vote
+        uint96  minDeposit;      // minimum deposit (wei). Set from the budget at creation; can only go UP, by majority vote.
+                                 // Packed with the expense counters above, which addExpense touches anyway, so the
+                                 // frozen check in _charge reads a slot that's already loaded.
         address[] members;       // everyone invited, in seat order (seat number = array index)
     }
 
-    /// One member's position inside one trip.
+    /// One member's position inside one trip: 2 storage slots.
+    /// Everything _charge needs (joined, seat, deposit, share) sits in ONE slot, so charging a member reads
+    /// and writes a single slot. That slot is already non-zero from joining, so a member's first charge is a
+    /// cheap update (~2,900 gas) instead of creating a new slot (20,000 gas).
+    /// uint96 holds up to ~79 billion ETH, far more than exists; overflow reverts instead of wrapping.
     struct Member {
-        uint256 deposit;         // ETH this member has put into escrow
-        uint256 paid;            // total this member paid FOR the group (credits)
-        uint256 share;           // total of this member's shares of group costs (debits)
-        uint32  votedVersion;    // ledgerVersion this member last voted to settle on (0 = never)
-        uint8   seat;            // position in trip.members, also this member's bit in the bitmasks below
-        bool    invited;
-        bool    joined;
-        bool    withdrawn;
-        uint96  minDepositVote;  // highest minDeposit this member has agreed to (0 = none). Shares the slot above.
+        uint96  deposit;         // 12 bytes ┐ slot 0: ETH this member has put into escrow
+        uint96  share;           // 12 bytes │         total of this member's shares of group costs (debits)
+        uint32  votedVersion;    //  4 bytes │         ledgerVersion this member last voted to settle on (0 = never)
+        uint8   seat;            //  1 byte  │         position in trip.members, also this member's bit in the bitmasks
+        bool    invited;         //  1 byte  │
+        bool    joined;          //  1 byte  │
+        bool    withdrawn;       //  1 byte  ┘
+        uint96  paid;            // 12 bytes ┐ slot 1: total this member paid FOR the group (credits)
+        uint96  minDepositVote;  // 12 bytes ┘         highest minDeposit this member has agreed to (0 = none)
     }
 
     /// One logged expense. Packed into 2 storage slots, whatever the group size.
@@ -208,7 +214,7 @@ contract SplitLock {
         t.name = name;
         t.organizer = msg.sender;
         t.endTime = uint64(block.timestamp) + durationSeconds;
-        t.minDeposit = minDeposit;
+        t.minDeposit = _toUint96(minDeposit);
         t.ledgerVersion = 1;
 
         // Seats: organizer = seat 0, invitees = seats 1, 2, 3, ...
@@ -222,7 +228,7 @@ contract SplitLock {
         if (msg.value < minDeposit) revert DepositTooLow(msg.value, minDeposit);
         Member storage org = _members[tripId][msg.sender];
         org.joined = true;
-        org.deposit = msg.value;
+        org.deposit = _toUint96(msg.value);
         t.joinedCount = 1;
 
         emit TripCreated(tripId, msg.sender, name, estimatedBudget, minDeposit, t.endTime, t.members);
@@ -245,7 +251,7 @@ contract SplitLock {
         if (msg.value < t.minDeposit) revert DepositTooLow(msg.value, t.minDeposit);
 
         m.joined = true;
-        m.deposit = msg.value;
+        m.deposit = _toUint96(msg.value);
         t.joinedCount += 1;
         emit MemberJoined(tripId, msg.sender, msg.value);
     }
@@ -257,7 +263,7 @@ contract SplitLock {
         Member storage m = _joinedMember(tripId, msg.sender);
         if (msg.value == 0) revert ZeroAmount();
 
-        m.deposit += msg.value;
+        m.deposit = _toUint96(uint256(m.deposit) + msg.value);
         emit DepositAdded(tripId, msg.sender, msg.value, m.deposit);
     }
 
@@ -283,7 +289,7 @@ contract SplitLock {
         emit MinDepositVoteCast(tripId, msg.sender, newMinDeposit, supporters, needed);
 
         if (agreed > oldMin) {
-            t.minDeposit = agreed;
+            t.minDeposit = uint96(agreed);            // safe: every vote was checked to fit in uint96
             emit MinDepositRaised(tripId, oldMin, agreed);
         }
     }
@@ -364,7 +370,7 @@ contract SplitLock {
     function getBalance(uint256 tripId, address member) external view returns (int256) {
         _trip(tripId);
         Member storage m = _members[tripId][member];
-        return int256(m.paid) - int256(m.share);
+        return int256(uint256(m.paid)) - int256(uint256(m.share));
     }
 
     // ═══════════════════════════════════════════════════════════════════════
@@ -414,7 +420,7 @@ contract SplitLock {
         Member storage m = _joinedMember(tripId, msg.sender);
         if (m.withdrawn) revert AlreadyWithdrawn();
 
-        uint256 payout = m.deposit + m.paid - m.share;   // never negative: share <= deposit is always enforced
+        uint256 payout = uint256(m.deposit) + m.paid - m.share;   // never negative: share <= deposit is always enforced
         if (payout == 0) revert NothingToWithdraw();
 
         m.withdrawn = true;                               // effects first...
@@ -500,9 +506,9 @@ contract SplitLock {
         deposit = m.deposit;
         paid = m.paid;
         share = m.share;
-        balance = int256(m.paid) - int256(m.share);
+        balance = int256(uint256(m.paid)) - int256(uint256(m.share));
         withdrawn = m.withdrawn;
-        payout = (m.joined && !m.withdrawn) ? m.deposit + m.paid - m.share : 0;
+        payout = (m.joined && !m.withdrawn) ? uint256(m.deposit) + m.paid - m.share : 0;
         spendingRoom = m.deposit - m.share;
         votedThisRound = m.joined && m.votedVersion == t.ledgerVersion;
         frozen = m.joined && m.deposit < t.minDeposit;
@@ -616,12 +622,13 @@ contract SplitLock {
         if (mask & bit != 0) revert DuplicateParticipant(who);
 
         // Frozen: the group voted the minimum above this member's deposit and they haven't topped up.
+        uint256 deposit = m.deposit;
         uint256 minDeposit = _trips[tripId].minDeposit;
-        if (m.deposit < minDeposit) revert MemberFrozen(who, minDeposit - m.deposit);
+        if (deposit < minDeposit) revert MemberFrozen(who, minDeposit - deposit);
 
-        uint256 newShare = m.share + amount;
-        if (newShare > m.deposit) revert InsufficientDeposit(who, newShare - m.deposit);
-        m.share = newShare;
+        uint256 newShare = uint256(m.share) + amount;
+        if (newShare > deposit) revert InsufficientDeposit(who, newShare - deposit);
+        m.share = uint96(newShare);                // safe: newShare <= deposit, which is a uint96
         newMask = mask | bit;
     }
 
@@ -636,7 +643,7 @@ contract SplitLock {
         bool isCustom
     ) private returns (uint256 expenseId) {
         if (amount > type(uint96).max) revert AmountTooLarge();
-        payer.paid += amount;
+        payer.paid += uint96(amount);        // amount was just checked to fit; the += itself reverts on overflow
         expenseId = ++t.expenseCount;
         _expenses[tripId][expenseId] = Expense({
             payer: msg.sender,
@@ -662,7 +669,7 @@ contract SplitLock {
         for (uint256 seat; mask != 0; ++seat) {
             if (mask & 1 == 1) {
                 uint256 s = custom ? _customShares[tripId][expenseId][seat] : equalShare;
-                _members[tripId][t.members[seat]].share -= s;
+                _members[tripId][t.members[seat]].share -= uint96(s);   // s was charged earlier, so s <= share
             }
             mask >>= 1;
         }
@@ -683,9 +690,10 @@ contract SplitLock {
         uint256[] memory votes = new uint256[](seats.length);
         uint256 n;
         for (uint256 i; i < seats.length; ++i) {
-            Member storage o = _members[tripId][seats[i]];
-            uint256 v = o.minDepositVote;
-            if (o.joined && v > currentMin) {          // votes at or below the current minimum are used up
+            // Only joined members can vote, so a non-zero vote already implies "joined"; skipping that
+            // check means one storage read per member instead of two.
+            uint256 v = _members[tripId][seats[i]].minDepositVote;
+            if (v > currentMin) {                      // votes at or below the current minimum are used up
                 votes[n++] = v;
                 if (v >= amount) ++supporters;
             }
@@ -717,7 +725,7 @@ contract SplitLock {
     function _potOf(Trip storage t, uint256 tripId) private view returns (uint256 pot) {
         for (uint256 i; i < t.members.length; ++i) {
             Member storage m = _members[tripId][t.members[i]];
-            if (m.joined && !m.withdrawn) pot += m.deposit + m.paid - m.share;
+            if (m.joined && !m.withdrawn) pot += uint256(m.deposit) + m.paid - m.share;
         }
     }
 
@@ -740,6 +748,12 @@ contract SplitLock {
             }
             mask >>= 1;
         }
+    }
+
+    /// Narrows an ETH amount to the uint96 used in storage, reverting instead of silently cutting it off.
+    function _toUint96(uint256 x) private pure returns (uint96) {
+        if (x > type(uint96).max) revert AmountTooLarge();
+        return uint96(x);
     }
 
     function _trip(uint256 tripId) private view returns (Trip storage t) {

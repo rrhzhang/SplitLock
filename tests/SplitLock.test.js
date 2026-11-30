@@ -7,7 +7,7 @@
 //       npm run gas                   same tests with a gas table
 
 const { expect } = require("chai");
-const { ethers } = require("hardhat");
+const { ethers, network } = require("hardhat");
 const { loadFixture, time } = require("@nomicfoundation/hardhat-toolbox/network-helpers");
 const { anyValue } = require("@nomicfoundation/hardhat-chai-matchers/withArgs");
 
@@ -265,11 +265,19 @@ describe("TEST_PLAN Part C: guard rails", () => {
     expect(e[7]).to.deep.equal([3n, 3n, 3n]);
   });
 
-  it("amounts above uint96 are rejected", async () => {
-    const { c, heather, H } = await guards();
+  it("amounts above uint96 (~79 billion ETH) are rejected, never cut off", async () => {
+    const { c, heather, ronald, cole, H, R } = await guards();
     const big = 2n ** 96n;
     await expect(c.connect(heather).addExpenseCustom(1, [H], [big], "x")).to.be.reverted; // InsufficientDeposit first
     await expect(c.connect(heather).voteRaiseMinDeposit(1, big)).to.be.revertedWithCustomError(c, "AmountTooLarge");
+    // Give test wallets more ETH than exists, to reach the storage limit
+    for (const w of [H, R, cole.address]) await network.provider.send("hardhat_setBalance", [w, "0x" + (2n ** 100n).toString(16)]);
+    await expect(c.connect(cole).joinTrip(1, { value: big })).to.be.revertedWithCustomError(c, "AmountTooLarge");
+    await expect(c.connect(heather).createTrip("x", [R], 1, 60, { value: big })).to.be.revertedWithCustomError(c, "AmountTooLarge");
+    await expect(c.connect(heather).createTrip("x", [R], big * 2n, 60, { value: big - 1n })).to.be.revertedWithCustomError(c, "AmountTooLarge"); // minDeposit itself too big
+    await expect(c.connect(ronald).topUp(1, { value: big - 1000n })).to.be.revertedWithCustomError(c, "AmountTooLarge"); // 1000 + (2^96 − 1000) overflows
+    await c.connect(ronald).topUp(1, { value: big - 1001n });                       // exactly the max is fine
+    expect((await info(c, 1, R)).deposit).to.equal(big - 1n);
   });
 });
 
