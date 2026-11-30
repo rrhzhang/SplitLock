@@ -166,7 +166,7 @@ function addExpense(uint256 tripId, uint256 amount, address[] participants, stri
 **What it does:** you paid `amount` for the group, and it is split **equally** among `participants`.
 1. Checks that the trip is Open, that it's before `endTime`, and that you (the caller, `msg.sender`) have joined. **The payer is always the caller**, so you can only claim credit for money *you* spent.
 2. `share = amount / participants.length`.
-3. For each participant, `_charge` checks that they have joined, that they aren't listed twice, that they **aren't frozen** (`MemberFrozen(who, topUpNeeded)`), and that **their new total share stays ≤ their deposit**. Otherwise it reverts with `InsufficientDeposit(who, topUpNeeded)`.
+3. For each participant, `_charge` checks that they have joined, that they aren't listed twice, that they **aren't frozen** (`MemberFrozen(who, topUpNeeded)`, where `topUpNeeded` covers both unfreezing and this charge, so one top-up is always enough), and that **their new total share stays ≤ their deposit**. Otherwise it reverts with `InsufficientDeposit(who, topUpNeeded)`.
 4. Credits you `paid += share × count`.
 5. Stores the expense in **2 storage slots**. The list of who shares the cost is kept as a 64-bit bitmask, not as an address array.
 6. Bumps `ledgerVersion`, so any settle votes already cast stop counting.
@@ -316,7 +316,7 @@ Returns `(payer, amount, active, isCustom, disputes, disputesNeeded, participant
 ```solidity
 function minDepositFor(uint256 estimatedBudget, uint256 people) public pure returns (uint256)
 ```
-The deposit rule `createTrip` uses, exposed so anyone can check it before creating a trip: `estimatedBudget × 120 ÷ (people × 100)`, rounded up. Example: `minDepositFor(10000000000000000, 4)` → `3000000000000000` (0.003 ETH).
+The deposit rule `createTrip` uses, exposed so anyone can check it before creating a trip: `estimatedBudget × 120 ÷ (people × 100)`, rounded up. Example: `minDepositFor(10000000000000000, 4)` → `3000000000000000` (0.003 ETH). Fails with `NoParticipants` if `people` is 0.
 
 ---
 
@@ -337,14 +337,14 @@ The deposit rule `createTrip` uses, exposed so anyone can check it before creati
 | `DepositTooLow(sent, required)` | VALUE below `minDeposit` | send at least `required` |
 | `ZeroAmount` | `topUp` with VALUE 0, or `createTrip` with a budget of 0 | set VALUE / a budget |
 | `ExpensesClosed` | past the trip's `endTime` | settle the trip |
-| `NoParticipants` | empty participants list | add people |
+| `NoParticipants` | empty participants list, or `minDepositFor` with 0 people | add people |
 | `LengthMismatch` | `participants` and `shares` have different lengths | match them up |
 | `ZeroShare` | a custom share of 0 | leave that person out instead |
 | `AmountTooSmall` | equal split would charge everyone 0 wei | larger amount |
 | `AmountTooLarge` | an amount above ~79 billion ETH (the `uint96` storage limit; more ETH than exists) | use a real amount |
 | `DuplicateParticipant(who)` | someone listed twice | remove the duplicate |
 | **`InsufficientDeposit(who, topUpNeeded)`** | this charge would push `who` past their deposit | **`who` calls `topUp` with ≥ `topUpNeeded`, then retry** |
-| **`MemberFrozen(who, topUpNeeded)`** | the group raised the minimum and `who` hasn't topped up to it | `who` tops up ≥ `topUpNeeded`, **or** log the expense without them |
+| **`MemberFrozen(who, topUpNeeded)`** | the group raised the minimum and `who` hasn't topped up to it | `who` tops up ≥ `topUpNeeded` (enough to unfreeze **and** cover this charge), **or** log the expense without them |
 | `MinDepositNotHigher(current)` | a raise vote at or below the current minimum | vote for more than `current` |
 | `ExpenseNotActive` | wrong id, or already removed/voided | check `getExpense` |
 | `NotPayer` | only the payer can remove an expense | dispute it instead |

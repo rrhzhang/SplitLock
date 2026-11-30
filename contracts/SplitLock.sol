@@ -3,9 +3,9 @@ pragma solidity ^0.8.20;
 
 /*
  ╔══════════════════════════════════════════════════════════════════════════╗
- ║  SplitLock: Splitwise for group trips, with settlement that can't be    ║
+ ║  SplitLock: Splitwise for group trips, with settlement that can't be     ║
  ║  skipped                                                                 ║
- ║  MGT 4074 Final Project (Fall 2026), ROUGH DRAFT, not audited            ║
+ ║  MGT 4074 Final Project (Fall 2026). Testnet only, not audited.          ║
  ║  Team: Ronald Zhang · Cole Parker · Heather Partridge · Michael Bell     ║
  ╚══════════════════════════════════════════════════════════════════════════╝
 
@@ -238,6 +238,7 @@ contract SplitLock {
     /// @notice The deposit rule, public so anyone can check it before creating a trip:
     ///         budget ÷ people × (100 + BUFFER_PERCENT) / 100, rounded UP so the buffer is never short.
     function minDepositFor(uint256 estimatedBudget, uint256 people) public pure returns (uint256) {
+        if (people == 0) revert NoParticipants();
         uint256 denominator = people * 100;
         return (estimatedBudget * (100 + BUFFER_PERCENT) + denominator - 1) / denominator;
     }
@@ -589,15 +590,16 @@ contract SplitLock {
         if (shares.length != participants.length) revert LengthMismatch();
 
         expenseId = t.expenseCount + 1;          // the id _recordExpense is about to assign
-        uint64 mask = _chargeCustom(tripId, expenseId, participants, shares);
-        for (uint256 i; i < shares.length; ++i) total += shares[i];
+        uint64 mask;
+        (mask, total) = _chargeCustom(tripId, expenseId, participants, shares);
         _recordExpense(t, tripId, payer, total, mask, participants.length, true);
     }
 
-    /// Charges each participant their own share and saves the shares so the expense can be reversed later.
+    /// Charges each participant their own share, saves the shares so the expense can be reversed later,
+    /// and adds up the total in the same pass.
     function _chargeCustom(uint256 tripId, uint256 expenseId, address[] calldata participants, uint256[] calldata shares)
         private
-        returns (uint64 mask)
+        returns (uint64 mask, uint256 total)
     {
         for (uint256 i; i < participants.length; ++i) {
             uint256 s = shares[i];
@@ -605,6 +607,7 @@ contract SplitLock {
             uint8 seat;
             (mask, seat) = _charge(tripId, mask, participants[i], s);
             _customShares[tripId][expenseId][seat] = s;
+            total += s;
         }
     }
 
@@ -621,12 +624,16 @@ contract SplitLock {
         uint64 bit = uint64(1) << seat;
         if (mask & bit != 0) revert DuplicateParticipant(who);
 
-        // Frozen: the group voted the minimum above this member's deposit and they haven't topped up.
         uint256 deposit = m.deposit;
-        uint256 minDeposit = _trips[tripId].minDeposit;
-        if (deposit < minDeposit) revert MemberFrozen(who, minDeposit - deposit);
-
         uint256 newShare = uint256(m.share) + amount;
+
+        // Frozen: the group voted the minimum above this member's deposit and they haven't topped up.
+        // The top-up reported is enough to unfreeze them AND cover this charge, so one top-up is enough.
+        uint256 minDeposit = _trips[tripId].minDeposit;
+        if (deposit < minDeposit) {
+            uint256 required = newShare > minDeposit ? newShare : minDeposit;
+            revert MemberFrozen(who, required - deposit);
+        }
         if (newShare > deposit) revert InsufficientDeposit(who, newShare - deposit);
         m.share = uint96(newShare);                // safe: newShare <= deposit, which is a uint96
         newMask = mask | bit;

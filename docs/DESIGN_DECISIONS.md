@@ -89,7 +89,7 @@ The contract can't force anyone to add money, and it doesn't need to. Three rule
 | Alternative | Why not |
 |---|---|
 | Just record debts and let people pay later (most on-chain Splitwise clones do this) | That's Splitwise again. Nothing makes anyone pay. |
-| Each member gets a credit limit based on reputation | No reliable on-chain reputation for friends; too complex for a draft |
+| Each member gets a credit limit based on reputation | No reliable on-chain reputation for friends; too complex for a class project |
 | Send ETH to the payer immediately on every expense | Every expense becomes a payment, so the fronting problem moves to every purchase, and it costs more gas |
 
 ---
@@ -146,7 +146,7 @@ We deploy **one** contract that holds many trips (`tripId` 1, 2, 3, …) instead
 
 ## 8. Limits and future work (things we chose *not* to build yet)
 
-| Topic | Draft behavior | Production idea |
+| Topic | Current behavior | Production idea |
 |---|---|---|
 | **Currency** | native ETH (SepoliaETH on testnet) | A **stablecoin** (e.g. USDC) so a $50 dinner stays $50 even if ETH moves during the trip. Same logic; swap `msg.value` for an ERC-20 `transferFrom`. |
 | **Gas** | Ethereum L1 / Sepolia | Deploy on a layer-2 (Base, Arbitrum, Optimism), where each expense costs a fraction of a cent |
@@ -157,4 +157,4 @@ We deploy **one** contract that holds many trips (`tripId` 1, 2, 3, …) instead
 | **Early reimbursement** | payers get paid back only at settlement | Allow partial withdrawal of credits that are past the dispute window |
 | **Unclaimed money** | stays claimable forever (no admin can sweep it) | Optional: after N months unclaimed funds go back to the depositor |
 | **Front end** | Remix buttons | Simple web page that reads the view functions and shows names instead of addresses |
-| **Audit** | none (rough draft) | Independent review before any real money |
+| **Audit** | none (class project, testnet only) | Independent review before any real money |

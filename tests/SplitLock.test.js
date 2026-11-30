@@ -16,10 +16,10 @@ const DAY = 86400;
 const DISPUTE_WINDOW = 120;
 
 async function deploy() {
-  const [heather, ronald, cole, michael, eve, ...rest] = await ethers.getSigners();
+  const [heather, ronald, cole, michael, eve] = await ethers.getSigners();
   const c = await ethers.deployContract("SplitLock", [DISPUTE_WINDOW]);
   const H = heather.address, R = ronald.address, C = cole.address, M = michael.address, E = eve.address;
-  return { c, heather, ronald, cole, michael, eve, rest, H, R, C, M, E,
+  return { c, heather, ronald, cole, michael, eve, H, R, C, M, E,
     INVITEES: [R, C, M], ALL4: [H, R, C, M] };
 }
 
@@ -57,6 +57,11 @@ describe("Deposit formula (minDeposit = budget ÷ people × 1.2, rounded up)", (
     expect(await c.minDepositFor(2000n * 10n ** 18n, 4)).to.equal(600n * 10n ** 18n); // "$2,000 trip → $600 each"
     expect(await c.minDepositFor(F(1), 2)).to.equal(ethers.parseUnits("600", "szabo")); // Part B
     expect(await c.minDepositFor(2500, 3)).to.equal(1000n);                 // Part C
+  });
+
+  it("rejects 0 people with a named error instead of a division panic", async () => {
+    const { c } = await loadFixture(deploy);
+    await expect(c.minDepositFor(100, 0)).to.be.revertedWithCustomError(c, "NoParticipants");
   });
 
   it("rounds up, so the buffer is never short", async () => {
@@ -268,7 +273,8 @@ describe("TEST_PLAN Part C: guard rails", () => {
   it("amounts above uint96 (~79 billion ETH) are rejected, never cut off", async () => {
     const { c, heather, ronald, cole, H, R } = await guards();
     const big = 2n ** 96n;
-    await expect(c.connect(heather).addExpenseCustom(1, [H], [big], "x")).to.be.reverted; // InsufficientDeposit first
+    await expect(c.connect(heather).addExpenseCustom(1, [H], [big], "x"))
+      .to.be.revertedWithCustomError(c, "InsufficientDeposit").withArgs(H, big - 1000n); // deposit check comes first
     await expect(c.connect(heather).voteRaiseMinDeposit(1, big)).to.be.revertedWithCustomError(c, "AmountTooLarge");
     // Give test wallets more ETH than exists, to reach the storage limit
     for (const w of [H, R, cole.address]) await network.provider.send("hardhat_setBalance", [w, "0x" + (2n ** 100n).toString(16)]);
@@ -348,6 +354,23 @@ describe("TEST_PLAN Part D: top-up vote and frozen members", () => {
     await expectBooksBalance(c, 1, ALL4);
     for (const s of [heather, ronald, cole, michael]) await c.connect(s).withdraw(1);
     expect(await ethers.provider.getBalance(await c.getAddress())).to.equal(0n);
+  });
+
+  it("MemberFrozen reports the full top-up needed, so one top-up is enough", async () => {
+    const { c, heather, ronald, cole, H, C } = await partD();
+    // Cole's share is 1 of his 3. Raise to 5: he's frozen.
+    await c.connect(heather).voteRaiseMinDeposit(1, F(5));
+    await c.connect(ronald).voteRaiseMinDeposit(1, F(5));
+    await c.connect(heather).topUp(1, { value: F(5) });
+    // A charge of 6 would take Cole's share to 7: he needs 7 − 3 = 4, not just 5 − 3 = 2 to unfreeze.
+    await expect(c.connect(heather).addExpense(1, F(12), [H, C], "Big dinner"))
+      .to.be.revertedWithCustomError(c, "MemberFrozen").withArgs(C, F(4));
+    await c.connect(cole).topUp(1, { value: F(4) });
+    await c.connect(heather).addExpense(1, F(12), [H, C], "Big dinner");   // goes through on the first retry
+    // A small charge still reports just the gap to the minimum
+    await c.connect(ronald).topUp(1, { value: F(0.5) });                    // Ronald: 3.5 < 5, frozen
+    await expect(c.connect(heather).addExpense(1, F(1), [H, ronald.address], "Snack"))
+      .to.be.revertedWithCustomError(c, "MemberFrozen").withArgs(ronald.address, F(1.5));
   });
 
   it("topping up to the new minimum unfreezes immediately", async () => {
@@ -437,7 +460,7 @@ describe("TEST_PLAN Part D: top-up vote and frozen members", () => {
   });
 
   it("works for a full 64-member trip (gas stays reasonable)", async () => {
-    const { c, heather, rest } = await loadFixture(deploy);
+    const { c, heather } = await loadFixture(deploy);
     const signers = (await ethers.getSigners()).slice(0, 64);
     expect(signers.length).to.equal(64);
     const others = signers.slice(1).map((s) => s.address);

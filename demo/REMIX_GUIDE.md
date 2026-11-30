@@ -8,8 +8,8 @@
 
 1. Open https://remix.ethereum.org → **File Explorer** → create a folder (e.g. `SplitLock`) → upload `contracts/SplitLock.sol`.
 2. **Solidity Compiler** tab:
-   - **Compiler:** `0.8.20` or anything newer. We tested 0.8.20 through 0.8.39, and all compile with no warnings.
-   - **Advanced Configurations → Enable optimization, runs = 200.** This is recommended for Sepolia because it cuts deployment gas by about 36%, and it was tested with the same results. Leave the EVM version at its default.
+   - **Compiler: pick `0.8.20+commit.a1b79de6`.** That's the exact setup our automated tests ran against (with Remix's default EVM version for it), so use it rather than the newest version.
+   - **Advanced Configurations → Enable optimization, runs = 200.** This cuts deployment gas by about 38% and was tested with the same results. Leave the EVM version at **default**.
    - Click **Compile SplitLock.sol** → green check ✔.
 
 > **Stack too deep?** You shouldn't see this error. It means someone edited the contract and added too many local variables to one function. Move some of the logic into a `private` helper function, the same way `_addEqualExpense` is split out.

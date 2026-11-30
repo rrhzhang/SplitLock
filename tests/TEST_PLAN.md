@@ -11,7 +11,7 @@ This is a click-by-click script for testing the contract in **Remix VM** (the fr
 ## 0. Setup
 
 1. Upload `contracts/SplitLock.sol` to Remix (File Explorer → upload, same as HW2).
-2. **Solidity Compiler** tab: compiler `0.8.20` or newer → **Compile SplitLock.sol** → green check.
+2. **Solidity Compiler** tab: compiler `0.8.20` (the version our automated tests use; leave EVM version at default) → **Compile SplitLock.sol** → green check.
 3. **Deploy & Run** tab: Environment = **Remix VM**. Next to **Deploy**, enter `120` (`disputeWindowSeconds`) → **Deploy**.
 4. Expand the deployed contract. Click the small ▾ arrow next to a function to get one input box per parameter.
 
@@ -116,7 +116,7 @@ First create trip 3: Heather `createTrip("Guards", ["<Ronald>","<Cole>"], 2500, 
 | C5 | Heather | `createTrip("x", ["0x0000000000000000000000000000000000000000"], 1, 60)` | ❌ `ZeroAddress` |
 | C6 | Heather | `createTrip` with 64 invitees | ❌ `TooManyMembers` *(automated only; too tedious to type)* |
 | C6b | Heather | `createTrip("x", ["<Ronald>"], 0, 60)` / same with budget `1` and VALUE 0 | ❌ `ZeroAmount` (no budget) / `DepositTooLow(0, 1)` (1 wei ÷ 2 × 1.2 rounds **up** to 1) |
-| C6c | anyone | `minDepositFor(10000000000000000, 4)` / `minDepositFor(11, 3)` | `3000000000000000` / `5` (4.4 rounded up) |
+| C6c | anyone | `minDepositFor(10000000000000000, 4)` / `minDepositFor(11, 3)` / `minDepositFor(100, 0)` | `3000000000000000` / `5` (4.4 rounded up) / ❌ `NoParticipants` |
 | C7 | anyone | `joinTrip(99)` | ❌ `TripNotFound` |
 | C8 | Ronald | `joinTrip(3)` with 1000 Wei again | ❌ `AlreadyJoined` |
 | C9 | Heather | `addExpense(3, 100, ["<Heather>","<Cole>"], "x")` | ❌ `NotAMember(Cole)` (invited but hasn't deposited) |

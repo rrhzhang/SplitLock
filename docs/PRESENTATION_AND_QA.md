@@ -13,7 +13,7 @@ The course AI policy says *"AI did it" is not an acceptable answer*, and everyon
 | 1:15–1:50 | **SplitLock in one picture:** deposit → log → dispute → vote → withdraw. The rule: *you can never owe more than you put in*. One line on economics: *the contract sets deposit = budget ÷ people + 20%, and unused money comes back* (see slide text below) | Heather | Concept: blockchain strengths, sound economics |
 | 1:50–4:40 | **Demo** (pre-recorded, < 3:00) per `demo/DEMO_SCRIPT.md` | Michael (narrates) | Execution: runs smoothly |
 | 4:40–5:20 | **Under the hood:** 11 state-changing functions + 7 views; payouts always sum to deposits; majority disputes; vote reset; majority top-up vote freezes refusers; pull payments | Ronald | Execution: code does what it says |
-| 5:20–5:45 | **Gas:** packed member storage (a trip's first expense went from 223k to 138k gas, −38%, measured), 2-slot expense records (78% cheaper than arrays for a 4-person expense), memos in event logs, one contract for all trips | Ronald | Execution: low gas |
+| 5:20–5:45 | **Gas:** packed member storage (a trip's first expense went from 223k to 137k gas, −39%, measured), 2-slot expense records (78% cheaper than arrays for a 4-person expense), memos in event logs, one contract for all trips | Ronald | Execution: low gas |
 | 5:45–6:00 | **Next steps:** USDC stablecoin, L2, simple web front end. Logo plus a "Split it. Lock it. Settle it." closer | Heather | Marketing |
 
 **Economics slide text (Cole, for the 1:15–1:50 slide or a backup slide):**

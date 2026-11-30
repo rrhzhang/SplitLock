@@ -8,14 +8,14 @@ Measured by running the contract on a local Ethereum test chain (Hardhat) with t
 
 | Call | Optimizer off | Optimizer on | Before packing (on) |
 |---|---:|---:|---:|
-| **Deploy** (one time, serves every trip) | 4,707,133 | **2,932,858** | 2,782,215 |
-| `createTrip` (organizer + 3 invitees) | 334,188 | 327,432 | 371,083 |
+| **Deploy** (one time, serves every trip) | 4,713,000 | **2,934,310** | 2,782,215 |
+| `createTrip` (organizer + 3 invitees) | 334,211 | 327,455 | 371,083 |
 | `joinTrip` | 38,037 | **37,112** | 58,862 |
 | `topUp` | 32,795 | 31,751 | 33,631 |
-| `addExpense`, 4 people, **first expense in the trip** | 144,393 | **137,765** | 223,420 |
-| `addExpense`, 4 people, later expense | 127,233 | **120,605** | 137,860 |
-| `addExpense`, 2 people | 109,066 | 104,994 | 114,493 |
-| `addExpenseCustom`, 3 people (payer's first expense) | 203,568 | 198,337 | 211,714 |
+| `addExpense`, 4 people, **first expense in the trip** | 144,393 | **137,365** | 223,420 |
+| `addExpense`, 4 people, later expense | 127,233 | **120,205** | 137,860 |
+| `addExpense`, 2 people | 109,066 | 104,794 | 114,493 |
+| `addExpenseCustom`, 3 people (payer's first expense) | 202,868 | 197,566 | 211,714 |
 | `disputeExpense` (not yet a majority) | 42,933 | 40,531 | 40,549 |
 | `disputeExpense` (reaches majority → voids a 3-person expense) | 77,968 | 73,932 | 74,817 |
 | `removeExpense` (2-person expense) | 65,386 | 63,386 | 62,541 |
@@ -33,10 +33,10 @@ Measured by running the contract on a local Ethereum test chain (Hardhat) with t
 
 | What a group does | Before | After | Saved |
 |---|---:|---:|---:|
-| First 4-person expense of a trip | 223,420 | 137,765 | **−38%** |
-| Every later 4-person expense | 137,860 | 120,605 | **−13%** |
+| First 4-person expense of a trip | 223,420 | 137,365 | **−39%** |
+| Every later 4-person expense | 137,860 | 120,205 | **−13%** |
 | Each friend joining | 58,862 | 37,112 | **−37%** |
-| Creating a 4-person trip | 371,083 | 327,432 | −12% |
+| Creating a 4-person trip | 371,083 | 327,455 | −12% |
 | Each withdrawal | 44,679 | 40,611 | −9% |
 | A whole 4-person trip (see "Turning gas into dollars") | ≈ 2.31M | ≈ 1.94M | **−16%** |
 
@@ -88,7 +88,7 @@ Member slot 0: deposit uint96 | share uint96 | votedVersion uint32 | seat | invi
 Member slot 1: paid uint96 | minDepositVote uint96
 ```
 
-Everything `_charge` needs (`joined`, `seat`, `deposit`, `share`) is in **one** slot, so charging a person reads and writes one slot instead of three. And because joining already filled that slot, a person's first charge is a cheap update (~2,900 gas) instead of creating a new slot (20,000 gas). That's where the 38% saving on a trip's first expense comes from.
+Everything `_charge` needs (`joined`, `seat`, `deposit`, `share`) is in **one** slot, so charging a person reads and writes one slot instead of three. And because joining already filled that slot, a person's first charge is a cheap update (~2,900 gas) instead of creating a new slot (20,000 gas). That's where the 39% saving on a trip's first expense comes from.
 
 `uint96` holds up to about 79 billion ETH, far more than exists (about 120 million). Every place that stores an amount goes through `_toUint96`, which reverts with `AmountTooLarge` instead of silently cutting the number off, and the tests check that at the exact limit.
 
