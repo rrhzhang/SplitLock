@@ -114,7 +114,7 @@ Example, **assuming** a 1 gwei gas price and ETH at $3,000 (check a live gas tra
 - one 4-person expense (~121,000 gas) is about 0.00012 ETH, or about **$0.36**
 - a whole 4-person trip (create + 3 joins + 10 expenses + 3 votes + 4 withdrawals ≈ 1.94M gas, down from ≈ 2.31M before packing) is about 0.0019 ETH, or **about $6 for the entire group** (about $1.50 each)
 
-Being honest: on Ethereum mainnet that's roughly the price of a month of Splitwise Pro. On a layer-2 network the same transactions typically cost a small fraction of that, which is why a production version would deploy to an L2 (see `DESIGN_DECISIONS.md` §8). Either way, the group gets something Splitwise doesn't offer: **guaranteed repayment**.
+Being honest: on Ethereum mainnet that's roughly the price of a month of Splitwise Pro. On a layer-2 network the same transactions typically cost a small fraction of that, which is why a production version would deploy to an L2 (see `DESIGN_DECISIONS.md` §8–9). Either way, the group gets something Splitwise doesn't offer: **guaranteed repayment**.
 
 ## Ideas we didn't implement (could mention as "next steps")
 

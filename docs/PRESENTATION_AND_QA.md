@@ -1,5 +1,7 @@
 # SplitLock: Presentation Outline and Q&A Prep
 
+> **For Q&A prep, start with [`MASTER_QA.md`](../MASTER_QA.md)**, which has every question from this file and the other docs in one place, with short answers to say out loud. This file keeps the talk outline and the slide text.
+
 The course AI policy says *"AI did it" is not an acceptable answer*, and everyone is subject to Q&A. Every member should be able to answer the questions below in their own words. Read `DESIGN_DECISIONS.md` for the reasoning behind each answer.
 
 ---
@@ -46,13 +48,16 @@ A: The worst a majority can do is ask everyone to lock up more money. A raise ne
 A: Only registered businesses that verify real identities can report to credit bureaus, and a wallet has no identity. There's also no unpaid debt to report. Taking someone's deposit would punish them for costs they already covered and would scare people away from joining. Leaving them out of future costs is fairer.
 
 **Q: Could the purchase itself go through the contract?**
-A: In theory the contract could pay a merchant directly, but almost no merchants accept ETH and prices often change at checkout. Logging the expense before buying gets the same protection: the group's money is committed before the payer spends theirs. A "reserve, then confirm the final price" version is on our future-work list.
+A: In theory the contract could pay a merchant directly, but almost no merchants accept ETH and prices often change at checkout. Logging the expense before buying gets the same protection: the group's money is committed before the payer spends theirs, and `removeExpense` handles a price that changes at checkout. We considered a separate "reserve, then confirm the final price" step and rejected it: it still can't prove when anyone actually paid, and it would complicate disputes and settlement votes.
 
 **Q: Why blockchain? Couldn't a normal app hold the deposits?**
 A: Then you'd have to trust that company to hold your money, and it would need licenses to do it. Here the escrow is code that nobody can override (there's no owner or admin key), every entry is public, and there's no subscription.
 
 **Q: What about ETH's price changing during the trip?**
 A: It's a real issue for a production version. Amounts are fixed in ETH when they're logged, so if ETH moves, the dollar value moves too. Production would use a dollar stablecoin like USDC; the logic is identical, and only the token transfer changes.
+
+**Q: Then why didn't you use a stablecoin now?**
+A: On purpose, for the demo. With ETH a deposit is one click. With USDC every deposit is two transactions (`approve`, then deposit), and every wallet needs test USDC as well as test ETH. The guarantee, disputes, freezing and settlement work exactly the same either way; only the deposit and withdraw lines change (`DESIGN_DECISIONS.md` §8).
 
 ### Execution / security
 **Q: What stops someone from logging a fake expense?**
@@ -84,7 +89,7 @@ A: Their payout stays in the contract for them indefinitely. It doesn't affect a
 
 ### Gas
 **Q: How did you keep gas low?**
-A: (1) Each expense is stored in 2 storage slots no matter how many people share it. We use a 64-bit bitmask of "seats" instead of an address array, which is 78% cheaper than arrays for 4 people in our benchmark. (2) Memos live in event logs, which are about 80× cheaper than storage per byte. (3) One contract serves all trips, so nobody pays deployment again. (4) Custom errors instead of long revert strings. (5) Pull payments, so no transaction grows with group size.
+A: (0) Each member's deposit, share and flags are packed into one storage slot, so charging someone touches one slot, and their first charge no longer creates a new one (a trip's first expense went from 223k to 137k gas). (1) Each expense is stored in 2 storage slots no matter how many people share it. We use a 64-bit bitmask of "seats" instead of an address array, which is 78% cheaper than arrays for 4 people in our benchmark. (2) Memos live in event logs, which are about 80× cheaper than storage per byte. (3) One contract serves all trips, so nobody pays deployment again. (4) Custom errors instead of long revert strings. (5) Pull payments, so no transaction grows with group size.
 
 **Q: How much does using it cost?**
 A: About 121k gas for a 4-person expense. On mainnet, at an assumed 1 gwei gas price and $3,000 ETH, that's about $0.36, and a whole 4-person trip is about $6 total. We cut that by about 16% by packing each member's deposit and share into one storage slot, and we measured every change before and after. On a layer-2 it's a small fraction of that, which is where a real version should live.
@@ -93,7 +98,7 @@ A: About 121k gas for a 4-person expense. On mainnet, at an assumed 1 gwei gas p
 A: The bitmask is 64 bits. That's plenty for trips, and switching to 256 bits is a one-line change if needed.
 
 ### "Did you write this?" questions (be ready to point at the code)
-- Show `_charge`, the one rule that guarantees settlement (`newShare > m.deposit` → revert).
+- Show `_charge`, the one rule that guarantees settlement (frozen check, then `newShare > deposit` → revert).
 - Show `_reverseExpense`, which walks the bitmask seat by seat and undoes each charge.
 - Show `voteToSettle`, the `ledgerVersion` reset.
 - Show `withdraw`, where `withdrawn = true` comes before `call{value: payout}`.

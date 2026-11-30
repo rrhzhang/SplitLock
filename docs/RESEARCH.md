@@ -38,7 +38,7 @@
 - **For the person who fronts money:** guaranteed repayment, which is the whole point. The Zelle data says three in four Gen Z fronters are currently *not* fully repaid.
 - **For everyone else:** the deposit is roughly what you'd owe anyway, and whatever isn't used comes back automatically. There are no awkward reminder texts.
 - **Cost:** gas only. See `GAS_NOTES.md`: about 121k gas per 4-person expense, roughly $0.36 on mainnet at a 1 gwei gas price and $3,000 ETH (the cost scales with both), and a small fraction of that on a layer-2. There is no monthly fee and no per-day expense cap.
-- **Main friction (be upfront about it):** members need a crypto wallet and must lock funds up front. A production version should use a **dollar stablecoin** so deposits don't swing with the ETH price (see `DESIGN_DECISIONS.md` §8).
+- **Main friction (be upfront about it):** members need a crypto wallet and must lock funds up front. A production version should use a **dollar stablecoin** so deposits don't swing with the ETH price (see `DESIGN_DECISIONS.md` §8–9).
 
 ## 4. What already exists on-chain (prior art) and how we're different
 

@@ -144,11 +144,32 @@ We deploy **one** contract that holds many trips (`tripId` 1, 2, 3, …) instead
 
 ---
 
-## 8. Limits and future work (things we chose *not* to build yet)
+## 8. Why ETH and not a stablecoin (yet)
+
+SplitLock settles in **ETH** (SepoliaETH on the testnet). A real version should settle in a **dollar stablecoin like USDC**, because ETH's price moves: a $50 dinner logged in ETH could be worth $45 or $55 by the time people withdraw. We chose ETH for this project on purpose:
+
+| | ETH (what we built) | USDC (production) |
+|---|---|---|
+| **Depositing** | 1 transaction: type the amount in Remix's VALUE box and call `joinTrip` | 2 transactions: `approve` the contract to take your USDC, then `joinTrip` |
+| **Gas per deposit** | ≈ 37k | ≈ 45k more for the `approve` and the token transfer |
+| **What each wallet needs** | SepoliaETH only | SepoliaETH for gas **and** test USDC from Circle's faucet |
+| **Testing in Remix VM** | works out of the box | you'd first deploy your own fake token |
+| **Price risk during a trip** | yes: amounts are fixed in ETH | none: 1 USDC ≈ $1 |
+
+**What would change in the code:** only how money moves in and out. The ledger, the `share ≤ deposit` rule, disputes, freezing, voting, and the payout formula stay exactly the same.
+- `createTrip`, `joinTrip`, `topUp`: take an `amount` parameter and call `usdc.transferFrom(msg.sender, address(this), amount)` instead of reading `msg.value`.
+- `withdraw`: call `usdc.transfer(msg.sender, payout)` instead of sending ETH. Use OpenZeppelin's `SafeERC20`, because some tokens don't return `true` on success.
+- USDC has 6 decimals instead of ETH's 18, so `$600` is `600000000`. `uint96` still holds far more than any trip needs.
+
+**Why not switch now:** the demo would need twice as many MetaMask pop-ups and two kinds of test money per wallet. It also wouldn't show anything new: escrow, the deposit cap, disputes, freezing and settlement work exactly the same in either currency. Your course's BuzzCoin is the same kind of token (an ERC-20), so the class will recognize the `approve` → deposit pattern when you describe it.
+
+---
+
+## 9. Limits and future work (things we chose *not* to build yet)
 
 | Topic | Current behavior | Production idea |
 |---|---|---|
-| **Currency** | native ETH (SepoliaETH on testnet) | A **stablecoin** (e.g. USDC) so a $50 dinner stays $50 even if ETH moves during the trip. Same logic; swap `msg.value` for an ERC-20 `transferFrom`. |
+| **Currency** | native ETH (SepoliaETH on testnet) | A **stablecoin** (e.g. USDC) so a $50 dinner stays $50 even if ETH moves during the trip. Same logic; swap `msg.value` for an ERC-20 `transferFrom`. See §8. |
 | **Gas** | Ethereum L1 / Sepolia | Deploy on a layer-2 (Base, Arbitrum, Optimism), where each expense costs a fraction of a cent |
 | **Group size** | max 64 (bitmask width) | Use `uint256` masks for 256 |
 | **Adding members later** | not allowed (anti-sock-puppet) | Allow it only by majority vote |

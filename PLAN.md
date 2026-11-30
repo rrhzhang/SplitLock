@@ -8,6 +8,7 @@ Project description is in [`README.md`](README.md). This file holds the file map
 SplitLock/
 ├── README.md                    ← project description (problem + fix)
 ├── PLAN.md                      ← you are here: file map, functions, testing, status, to-dos, rubric
+├── MASTER_QA.md                 ← every likely question with a short answer, in one place (start here for Q&A prep)
 ├── contracts/
 │   ├── SplitLock.sol            ← THE smart contract (upload this to Remix). Heavily commented.
 │   └── test/RejectingMember.sol ← test-only helper (a wallet that refuses ETH); don't upload
@@ -75,7 +76,7 @@ All amounts are in **wei** (0.001 ETH = `1000000000000000`). In Remix's VALUE bo
 | ✅ Enforced on-chain | the 20% deposit buffer (`createTrip` computes `minDeposit`), and freezing members who won't top up after a majority raise (`voteRaiseMinDeposit`, `MemberFrozen`) |
 | ✅ Money math | in every test trip the payouts summed exactly to the deposits, and the contract ended with a 0 balance |
 | ⚠️ Not audited | class project on testnet only, so not for real funds |
-| ⚠️ ETH-denominated | production should use a stablecoin (USDC) on a layer-2. See `DESIGN_DECISIONS.md` §8 |
+| ⚠️ ETH-denominated | production should use a stablecoin (USDC) on a layer-2. See `DESIGN_DECISIONS.md` §8–9 |
 
 ### Code status: frozen ✅
 The contract, tests and docs are final. Don't change `contracts/SplitLock.sol` before the presentation: the rubric checks that the submitted code matches what you present, and any change means re-running the tests and updating the docs and gas numbers.
@@ -90,7 +91,7 @@ The contract, tests and docs are final. Don't change `contracts/SplitLock.sol` b
 **In parallel (slides and Q&A):**
 - [ ] Cole: slides + logo. Ready-made text: economics slide in `PRESENTATION_AND_QA.md`, gas slide from the before/after table in `GAS_NOTES.md`. Double-check the stats in `RESEARCH.md` before they go on a slide
 - [ ] Heather and Ronald: read `DESIGN_DECISIONS.md` §1–2 and `GAS_NOTES.md` §4 (the deposit formula, top-up vote, frozen check, and why amounts are `uint96`); you'll be asked about them
-- [ ] Everyone: practice the Q&A in `PRESENTATION_AND_QA.md`
+- [ ] Everyone: practice the Q&A in `MASTER_QA.md` (bold answers first; section 11 has the numbers to know cold)
 
 **Submission:**
 - [ ] Final Canvas upload: this repo + slides + demo video. The code must match what we present.
@@ -105,5 +106,5 @@ The contract, tests and docs are final. Don't change `contracts/SplitLock.sol` b
 | Execution: code does what it says (15) | commented contract + `FUNCTIONS.md` |
 | Execution: low gas (10) | `GAS_NOTES.md` (measured before/after: packed member storage cut a trip's first expense by 39%; 2-slot expenses, events for text, one deployment) |
 | Marketing (10) | name, tagline, logo idea in `PRESENTATION_AND_QA.md` |
-| Q&A (10) | `PRESENTATION_AND_QA.md` |
+| Q&A (10) | `MASTER_QA.md` (all questions in one place), `PRESENTATION_AND_QA.md` |
 | File submission (10) | this folder = what we present |
