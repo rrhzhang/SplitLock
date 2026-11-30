@@ -1,4 +1,4 @@
-# 🔒 SplitLock
+# SplitLock
 ### Splitwise that actually collects. *Split it. Lock it. Settle it.*
 
 Team: Ronald Zhang · Cole Parker · Heather Partridge · Michael Bell (Section A)
