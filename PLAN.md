@@ -1,12 +1,12 @@
 # SplitLock: Plan, Testing & Status
 
-Project description is in [`README.md`](README.md). This file holds the file map, function list, testing/deploy steps, status, to-dos, and rubric mapping.
+How to run, test and deploy is in [`README.md`](README.md); the problem and the fix are in [`MASTER_QA.md`](MASTER_QA.md). This file holds the file map, function list, testing/deploy steps, status, to-dos, and rubric mapping.
 
 ## Folder map: what each file is for
 
 ```
 SplitLock/
-├── README.md                    ← project description (problem + fix)
+├── README.md                    ← how to run, test and deploy (submitted)
 ├── PLAN.md                      ← you are here: file map, functions, testing, status, to-dos, rubric
 ├── MASTER_QA.md                 ← every likely question with a short answer, in one place (start here for Q&A prep)
 ├── contracts/
