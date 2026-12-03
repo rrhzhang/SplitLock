@@ -2,6 +2,9 @@
 
 Team: Ronald Zhang · Cole Parker · Heather Partridge · Michael Bell (Section A)
 
+- **Demo video:** https://youtu.be/OXtR5vtXMgg
+- **Slides:** `SplitLock_Presentation.pptx`
+
 ## Files
 
 - `contracts/SplitLock.sol`: the smart contract
