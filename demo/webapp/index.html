@@ -1,0 +1,1282 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SplitLock</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 44'%3E%3Cpath d='M12.5 19v-6.5a7.5 7.5 0 0 1 15 0V19' fill='none' stroke='%23141413' stroke-width='3.6'/%3E%3Crect x='5' y='18' width='30' height='21' rx='4' fill='%23ffd400' stroke='%23141413' stroke-width='2.2'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;600;700;800&display=swap">
+<style>
+/* VOICE   an everyday money app for friends: friendly, exact, calm
+   IDEA    a payment app for one trip: the pot is the balance card, members are contacts, expenses are transactions
+   PICTURE the honey balance card with the pot and your own position, above balances and a live transaction feed
+   COLOUR  white app on a warm grey stage, black ink, honey yellow for the card and the presenter's button, coral for owing or blocked
+   TYPE    Hanken Grotesk 800 for amounts and names + Hanken Grotesk text
+   LAYOUT  a phone-width app (430px) centred; demo controls in a side column on laptops, above the app on phones; actions open as bottom sheets */
+:root{color-scheme:light dark;--stage:light-dark(#e9e8e3,#0f0f0e);--app:light-dark(#ffffff,#1a1a19);--ink:light-dark(#141413,#f3f3ef);--muted:light-dark(#66665f,#a3a39b);--line:light-dark(#e6e5df,#2f2f2c);--soft:light-dark(#f3f2ee,#262624);--room:light-dark(#dddcd6,#3d3d39);--honey:#ffd400;--onhoney:#141413;--coral:light-dark(#c9341d,#ff7a63)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--stage);color:var(--ink);font:16px/1.45 "Hanken Grotesk",system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+button,input,select,textarea{font:inherit;color:inherit}
+h1,h2,h3{margin:0;line-height:1.1;letter-spacing:-.02em}
+small,.small{font-size:13px;color:var(--muted)}
+.num{font-variant-numeric:tabular-nums}
+a{color:inherit}
+:focus-visible{outline:3px solid var(--honey);outline-offset:2px}
+.stage{display:grid;grid-template-columns:minmax(0,340px) minmax(0,430px);justify-content:center;align-items:start;gap:32px;padding:28px 16px 56px}
+.stage.live{grid-template-columns:minmax(0,430px)}
+.stage.live .presenter{display:none}
+.phone{background:var(--app);border:1px solid var(--line);border-radius:30px;overflow:clip;min-height:860px;display:flex;flex-direction:column;position:relative}
+.appbar{display:flex;align-items:center;gap:8px;padding:16px 18px 6px}
+.wm{font-weight:800;font-size:20px;letter-spacing:-.02em;margin-right:auto}
+.net{font-size:12px;font-weight:700;padding:3px 9px;border-radius:999px;background:var(--soft);color:var(--muted)}
+.net.live{background:var(--ink);color:var(--app)}
+.mebtn{border:0;background:none;padding:0;border-radius:50%;cursor:pointer}
+.av{display:inline-grid;place-items:center;width:40px;height:40px;border-radius:50%;font-weight:800;color:#141413;flex:none}
+.av.sm{width:28px;height:28px;font-size:13px}
+.card{margin:6px 14px 0;background:var(--honey);color:var(--onhoney);border-radius:24px;padding:16px 16px 14px}
+.cardtop{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.tripbtn{display:inline-flex;align-items:center;gap:4px;border:0;border-radius:999px;background:rgb(255 255 255/.5);color:var(--onhoney);font-weight:800;padding:7px 12px;cursor:pointer;min-height:36px;text-align:left}
+.status{font-size:12px;font-weight:700;background:rgb(20 20 19/.08);border-radius:999px;padding:5px 10px;white-space:nowrap}
+.pot{font-size:clamp(46px,14vw,60px);font-weight:800;letter-spacing:-.035em;line-height:1;margin:16px 0 4px}
+.pot small{font-size:20px;font-weight:800;color:inherit;margin-left:6px;letter-spacing:0}
+.potlabel{font-size:13px;font-weight:600;opacity:.78}
+.mine{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;margin-top:14px}
+.mine div{background:rgb(255 255 255/.58);border-radius:16px;padding:10px 12px}
+.mine div.wide{grid-column:1/-1}
+.mine span{display:block;font-size:12px;font-weight:700;opacity:.75}
+.mine b{display:block;font-size:21px;font-weight:800;letter-spacing:-.02em}
+.alert{display:block;width:calc(100% - 28px);margin:10px 14px 0;padding:12px 14px;border-radius:16px;border:0;text-align:left;font-size:14px;line-height:1.35;background:color-mix(in srgb,var(--coral) 13%,var(--app));color:var(--coral);cursor:pointer}
+.alert.info{background:var(--soft);color:var(--ink);cursor:default}
+button.alert.info{cursor:pointer}
+.quick{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;padding:16px 10px 2px}
+.qa{display:flex;flex-direction:column;align-items:center;gap:6px;border:0;background:none;cursor:pointer;font-size:13px;font-weight:700;color:var(--ink);padding:2px 0}
+.qa i{width:54px;height:54px;border-radius:50%;background:var(--soft);display:grid;place-items:center}
+.qa.primary i{background:var(--ink);color:var(--app)}
+.sec{padding:18px 18px 0}
+.sec h2{font-size:18px;font-weight:800;margin:0 0 4px;display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.sec h2 small{font-weight:600}
+.person,.tx{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:2px 12px;align-items:center;width:100%;padding:12px 0;border:0;border-top:1px solid var(--line);background:none;text-align:left;color:inherit;cursor:pointer}
+.rows>:first-child{border-top:0}
+.pname,.t{display:block;font-weight:700;line-height:1.25}
+.pname small{font-weight:600}
+.psub,.s{display:block;font-size:13px;color:var(--muted)}
+.owes{color:var(--coral);font-weight:700}
+.pamt,.a{text-align:right;font-weight:800;white-space:nowrap}
+.pamt small,.a small{display:block;font-size:12px;font-weight:600;color:var(--muted)}
+.bar{grid-column:2/-1;height:6px;border-radius:3px;background:var(--room);overflow:hidden;margin-top:6px}
+.bar i{display:block;height:100%;background:var(--ink);border-radius:3px}
+.dim{opacity:.55}
+.chip{display:inline-block;vertical-align:1px;font-size:11px;font-weight:700;padding:2px 7px;border-radius:999px;background:var(--soft);color:var(--muted);margin-left:2px}
+.chip.bad{background:color-mix(in srgb,var(--coral) 14%,var(--app));color:var(--coral)}
+.tx .chip{margin:4px 0 0}
+.tx.void .a b{text-decoration:line-through;opacity:.5}
+.ev{cursor:default}
+.dot{width:40px;height:40px;border-radius:50%;background:var(--soft);display:grid;place-items:center;font-weight:800;color:var(--muted)}
+.ev.bad .dot{background:color-mix(in srgb,var(--coral) 14%,var(--app));color:var(--coral)}
+.ev.bad .t{color:var(--coral)}
+.feedwrap{padding-bottom:12px}
+.empty{margin:14px;padding:18px;border:1px dashed var(--line);border-radius:18px;color:var(--muted);text-align:center}
+.cta{position:sticky;bottom:0;margin-top:auto;padding:14px 14px 16px;background:linear-gradient(to top,var(--app) 72%,transparent)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;border-radius:999px;border:1.5px solid var(--ink);background:var(--app);font-weight:700;padding:0 18px;cursor:pointer}
+.btn.big{width:100%;min-height:56px;font-size:17px}
+.btn.primary{background:var(--ink);color:var(--app)}
+.btn.honey{background:var(--honey);color:var(--onhoney);border-color:var(--onhoney)}
+.btn.warn{border-color:var(--coral);color:var(--coral)}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+.busy #app [data-act]:not([data-act=sheet]):not([data-act=close]),.busy #layer [data-act]:not([data-act=close]),.busy .presenter [data-act=tour-next]{pointer-events:none;opacity:.5}
+.scrim{position:fixed;top:0;bottom:0;background:rgb(0 0 0/.38);z-index:20}
+.sheet{position:fixed;bottom:0;z-index:21;background:var(--app);border-radius:26px 26px 0 0;max-height:90vh;overflow-y:auto;padding:10px 18px 24px;box-shadow:0 -10px 34px rgb(0 0 0/.2);animation:up .22s ease-out}
+@keyframes up{from{transform:translateY(24px);opacity:.6}to{transform:none;opacity:1}}
+.grab{width:42px;height:5px;border-radius:3px;background:var(--line);margin:0 auto 12px}
+.sheet h3{font-size:22px;font-weight:800;margin:0 0 12px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.x{width:40px;height:40px;border-radius:50%;border:0;background:var(--soft);cursor:pointer;font-size:20px;line-height:1;flex:none}
+.bigin{display:flex;align-items:baseline;justify-content:center;gap:6px;margin:4px 0 12px}
+.bigin input,.bigin b{font-size:48px;font-weight:800;letter-spacing:-.035em;border:0;background:none;padding:0;text-align:center;font-variant-numeric:tabular-nums}
+.bigin input{min-width:1.4ch;max-width:100%}
+.bigin input:focus-visible{outline:none;border-bottom:3px solid var(--honey)}
+.bigin span{font-size:22px;font-weight:800;color:var(--muted)}
+.field{display:block;width:100%;min-height:48px;padding:10px 14px;border:1px solid var(--line);border-radius:14px;background:var(--soft);font-size:16px}
+textarea.field{min-height:84px}
+.lbl{display:block;font-size:14px;font-weight:700;margin:14px 0 6px}
+.seg{display:flex;padding:4px;border-radius:999px;background:var(--soft);margin:12px 0}
+.seg button{flex:1;border:0;background:none;min-height:40px;border-radius:999px;font-weight:700;cursor:pointer;color:var(--muted)}
+.seg button[aria-pressed=true]{background:var(--app);color:var(--ink);box-shadow:0 1px 3px rgb(0 0 0/.12)}
+.picks{display:grid;gap:4px}
+.pick{display:grid;grid-template-columns:auto auto minmax(0,1fr) auto;gap:10px;align-items:center;min-height:52px;padding:6px 4px;border-bottom:1px solid var(--line)}
+.pick input[type=checkbox]{width:22px;height:22px;accent-color:var(--ink)}
+.pick b{display:block;line-height:1.2}
+.pick input.amt{width:6.5em;min-height:40px;padding:6px 10px;border:1px solid var(--line);border-radius:12px;background:var(--soft);text-align:right}
+.hint{font-size:14px;color:var(--muted);margin:12px 0}
+.center{text-align:center}
+.kv{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--line);font-size:15px}
+.kv span{color:var(--muted)}
+.kv b{text-align:right}
+.meter{height:8px;border-radius:4px;background:var(--room);overflow:hidden;margin:8px 0}
+.meter i{display:block;height:100%;background:var(--ink)}
+.stack{display:grid;gap:10px;margin-top:14px}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.rowbtn{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);background:none;padding:14px 2px;cursor:pointer;color:inherit}
+.rowbtn b{display:block}
+.rowbtn[aria-current=true] b::after{content:"  ·  current";font-weight:600;color:var(--muted)}
+.list{list-style:none;margin:0;padding:0}
+.list li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+.dots i{display:inline-block;width:12px;height:12px;border-radius:50%;border:2px solid var(--coral);margin-right:4px;vertical-align:-1px}
+.dots i.on{background:var(--coral)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.presenter{position:sticky;top:20px;background:var(--app);border:1px solid var(--line);border-radius:22px;padding:18px}
+.ptop{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.presenter h3{font-size:21px;font-weight:800;margin:10px 0 6px}
+.presenter p{margin:0 0 10px;font-size:15px}
+.next{border-top:1px solid var(--line);padding-top:10px;margin:4px 0 12px}
+.next b{display:block}
+.actors{display:grid;gap:6px;margin:10px 0}
+.actor{display:flex;align-items:center;gap:10px;min-height:48px;padding:4px 10px 4px 4px;border:1.5px solid var(--line);border-radius:999px;background:var(--app);cursor:pointer;text-align:left}
+.actor[aria-pressed=true]{border-color:var(--ink)}
+.actor small{display:block;line-height:1.1}
+details summary{cursor:pointer;font-weight:700;padding:8px 0;min-height:44px;display:flex;align-items:center}
+#toasts{position:fixed;top:14px;z-index:30;display:grid;gap:8px;padding:0 12px;pointer-events:none}
+.toast{background:var(--ink);color:var(--app);border-radius:18px;padding:12px 14px;font-size:14px;box-shadow:0 8px 24px rgb(0 0 0/.22);pointer-events:auto;animation:up .2s ease-out}
+.toast b{display:block;font-size:15px}
+.toast.bad{background:var(--coral);color:#fff}
+.flash{animation:flash 1.4s ease-out}
+@keyframes flash{from{background:color-mix(in srgb,var(--honey) 50%,transparent)}to{background:transparent}}
+.booting .stage{visibility:hidden}
+@media (prefers-reduced-motion:reduce){.flash,.sheet,.toast{animation:none}}
+.steps{margin:8px 0 0;padding-left:20px}
+.steps li{margin:6px 0}
+@media (max-width:860px){.stage{grid-template-columns:minmax(0,1fr);padding:0;gap:0}.phone{border-radius:0;border:0;min-height:100vh}.presenter{position:static;border-radius:0;border:0;border-bottom:1px solid var(--line)}.presenter h3{font-size:18px}}
+</style>
+</head>
+<body class="booting">
+<div class="stage" id="stage">
+  <aside class="presenter" id="presenter" aria-label="Demo controls"></aside>
+  <main class="phone" id="app" aria-label="SplitLock app"></main>
+</div>
+<div id="layer"></div>
+<div id="toasts" aria-live="polite"></div>
+<script>
+{
+// ═════════ 0. Basics ═════════
+const WEI = 10n ** 18n;
+const ZERO_ADDR = '0x0000000000000000000000000000000000000000';
+const SEPOLIA = '0xaa36a7';
+const low = (a) => String(a).toLowerCase();
+const PEOPLE = [
+  { name: 'Heather', addr: low('0x5B38Da6a701c568545dCfcB03FcB875f56beddC4') },
+  { name: 'Ronald', addr: low('0xAb8483F64d9C6d1EcF9b849Ae677dD3315835cb2') },
+  { name: 'Cole', addr: low('0x4B20993Bc481177ec7E8f571ceCaE8A9e22C02db') },
+  { name: 'Michael', addr: low('0x78731D3Ca6b7E34aC0F824c42a7cC18A495cabaB') },
+  { name: 'Eve', addr: low('0x617F2E2fD72FD9D5503197092aC168c91465E7f2'), outsider: true },
+];
+const [H, R, C, M] = PEOPLE.map((p) => p.addr);
+const AV = ['#ffd400', '#9cc3ff', '#ffb4a3', '#cdb8ff', '#f5c2e0', '#c9c2b0'];
+// Gas measured by the team with the optimizer on (docs/GAS_NOTES.md); shown in Demo mode only.
+const GAS = { createTrip: '≈327k', joinTrip: '≈37k', topUp: '≈32k', voteRaiseMinDeposit: '≈74k', addExpense: '≈120k', addExpenseCustom: '≈197k', removeExpense: '≈63k', disputeExpense: '≈41k', voteToSettle: '≈38k', forceSettle: '≈31k', withdraw: '≈41k' };
+const LOGO = '<svg width="30" height="33" viewBox="0 0 40 44" aria-hidden="true"><path d="M12.5 19v-6.5a7.5 7.5 0 0 1 15 0V19" fill="none" stroke="var(--ink)" stroke-width="3.6"/><path d="M5 18h15l2 4.5-3 4 3 4-3 4 2 4.8-3.4-1.6-3.4 1.6-3.4-1.6-3.4 1.6L5 39z" fill="var(--honey)" stroke="var(--ink)" stroke-width="2.2" stroke-linejoin="round"/><path d="M23.5 18H35v21l-3.2-1.6-3.2 1.6-3.4-1.6-1.4.7 1.9-4.6-3-4 3-4-3-4z" fill="var(--honey)" stroke="var(--ink)" stroke-width="2.2" stroke-linejoin="round"/></svg>';
+const svg = (d, w = 22) => `<svg width="${w}" height="${w}" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+const ICON = {
+  plus: svg('<path d="M12 5v14M5 12h14"/>'),
+  up: svg('<path d="M12 19V6M6.5 11.5 12 6l5.5 5.5"/>'),
+  down: svg('<path d="M12 5v13M6.5 12.5 12 18l5.5-5.5"/>'),
+  lock: svg('<rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/>'),
+  dots: svg('<circle cx="6" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="18" cy="12" r="1.3"/>'),
+  chev: svg('<path d="m6 9 6 6 6-6"/>', 16),
+  check: svg('<path d="m5 12.5 4.5 4.5L19 7.5"/>', 18),
+  arrowin: svg('<path d="M12 4v12M7 11l5 5 5-5M5 20h14"/>', 18),
+  arrowup: svg('<path d="M12 20V8M7 13l5-5 5 5M5 4h14"/>', 18),
+  vote: svg('<path d="M4 12.5 9 17 20 6"/>', 18),
+  star: svg('<path d="M12 4v16M4 12h16"/>', 18),
+};
+
+function parseEth(str) {
+  const s = String(str).trim();
+  if (!/^\d*(\.\d{0,18})?$/.test(s) || s === '' || s === '.') throw new Error('Enter an amount like 0.004');
+  const [i, f = ''] = s.split('.');
+  return BigInt(i || '0') * WEI + BigInt((f + '0'.repeat(18)).slice(0, 18));
+}
+const E = parseEth;
+function fmt(w, sign = false) {
+  const neg = w < 0n, a = neg ? -w : w;
+  const frac = (a % WEI).toString().padStart(18, '0').replace(/0+$/, '').slice(0, 6);
+  let s = (a / WEI).toString() + (frac ? '.' + frac : '');
+  if (a > 0n && s === '0') s = '<0.000001';
+  return (neg ? '−' : sign && w > 0n ? '+' : '') + s;
+}
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const short = (a) => a.slice(0, 6) + '…' + a.slice(-4);
+function span(sec) {
+  sec = Math.max(0, Math.round(sec));
+  if (sec < 90) return sec + ' s';
+  if (sec < 5400) return Math.round(sec / 60) + ' min';
+  if (sec < 172800) { const min = Math.floor(sec / 60); return Math.floor(min / 60) + ' h ' + (min % 60) + ' min'; }
+  return Math.round(sec / 86400) + ' days';
+}
+function spanShort(sec) { sec = Math.max(0, Math.round(sec)); return sec < 90 ? sec + ' s' : sec < 5400 ? Math.round(sec / 60) + ' min' : sec < 172800 ? Math.round(sec / 3600) + ' h' : Math.round(sec / 86400) + ' days'; }
+const ago = (sec) => (sec < 10 ? 'just now' : span(sec) + ' ago');
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// @@SIM-BEGIN
+// ═════════ 1. Demo engine: contracts/SplitLock.sol re-implemented in JavaScript ═════════
+// Same checks in the same order, same error names and arguments, so Demo behaves like the real contract.
+class Revert extends Error {
+  constructor(errName, args = []) { super(errName); this.errName = errName; this.args = args; }
+}
+const MAX_MEMBERS = 64, MAX_TRIP_LENGTH = 365 * 86400, BUFFER_PERCENT = 20n, UINT96_MAX = (1n << 96n) - 1n;
+const NOBODY = Object.freeze({ deposit: 0n, paid: 0n, share: 0n, minDepositVote: 0n, votedVersion: 0, seat: 0, invited: false, joined: false, withdrawn: false });
+function minDepositFor(budget, people) {   // budget ÷ people × 1.2, rounded up (the contract's formula)
+  if (Number(people) === 0) throw new Revert('NoParticipants');
+  const d = BigInt(people) * 100n;
+  return (budget * (100n + BUFFER_PERCENT) + d - 1n) / d;
+}
+const toU96 = (x) => { if (x > UINT96_MAX) throw new Revert('AmountTooLarge'); return x; };
+
+class Sim {
+  constructor(disputeWindow = 120) {
+    this.st = { offset: 0, seq: 0, tripCount: 0, trips: {}, members: {}, expenses: {}, custom: {}, txs: [], wallets: {}, disputeWindow };
+  }
+  now() { return Math.floor(Date.now() / 1000) + this.st.offset; }
+  fund(addr, wei) { this.st.wallets[low(addr)] = (this.st.wallets[low(addr)] || 0n) + wei; }
+  wallet(addr) { return this.st.wallets[low(addr)] || 0n; }
+  // A transaction: runs atomically. If the contract would revert, every change is undone.
+  exec(from, fn, args, value = 0n) {
+    from = low(from);
+    const before = structuredClone(this.st);
+    try {
+      if (this.wallet(from) < value) throw new Revert('WalletTooLow', [this.wallet(from), value]);
+      this.st.wallets[from] = this.wallet(from) - value;
+      this._ev = [];
+      const out = this[fn](from, value, ...args);
+      this.st.seq += 1;
+      this.st.txs.push({ fn, from, time: this.now(), seq: this.st.seq * 2, events: this._ev });
+      return out;
+    } catch (e) { this.st = before; throw e; }
+  }
+  emit(name, args) { this._ev.push({ name, args }); }
+  _m(id, who) { return this.st.members[id + '|' + low(who)] || NOBODY; }
+  _trip(id) { const t = this.st.trips[id]; if (!t) throw new Revert('TripNotFound'); return t; }
+  _openTrip(id) { const t = this._trip(id); if (t.status !== 'Open') throw new Revert('TripNotOpen'); return t; }
+  _joined(id, who) { const m = this._m(id, who); if (!m.joined) throw new Revert('NotAMember', [low(who)]); return m; }
+  _active(id, eid) { const e = this.st.expenses[id + '|' + eid]; if (!e || !e.active) throw new Revert('ExpenseNotActive'); return e; }
+  _addSeat(t, id, who) {
+    who = low(who);
+    if (who === ZERO_ADDR) throw new Revert('ZeroAddress');
+    if (this._m(id, who).invited) throw new Revert('AlreadyInvited', [who]);
+    this.st.members[id + '|' + who] = { deposit: 0n, paid: 0n, share: 0n, minDepositVote: 0n, votedVersion: 0, seat: t.members.length, invited: true, joined: false, withdrawn: false };
+    t.members.push(who);
+  }
+  // ── Trip setup ──
+  createTrip(from, value, name, invitees, budget, duration) {
+    duration = Number(duration);
+    if (duration === 0 || duration > MAX_TRIP_LENGTH) throw new Revert('InvalidDuration');
+    if (invitees.length >= MAX_MEMBERS) throw new Revert('TooManyMembers');
+    if (budget === 0n) throw new Revert('ZeroAmount');
+    const minDeposit = minDepositFor(budget, invitees.length + 1);
+    const id = ++this.st.tripCount;
+    const t = this.st.trips[id] = { name, organizer: from, endTime: this.now() + duration, joinedCount: 0, status: 'Open', expenseCount: 0, ledgerVersion: 1, votesVersion: 0, settleVotes: 0, minDeposit: toU96(minDeposit), members: [] };
+    this._addSeat(t, id, from);
+    for (const a of invitees) this._addSeat(t, id, a);
+    if (value < minDeposit) throw new Revert('DepositTooLow', [value, minDeposit]);
+    const org = this._m(id, from); org.joined = true; org.deposit = toU96(value); t.joinedCount = 1;
+    this.emit('TripCreated', { tripId: id, organizer: from, name, estimatedBudget: budget, minDeposit, expensesCloseAt: t.endTime, members: [...t.members] });
+    this.emit('MemberJoined', { tripId: id, member: from, deposit: value });
+    return id;
+  }
+  joinTrip(from, value, id) {
+    const t = this._openTrip(id), m = this._m(id, from);
+    if (!m.invited) throw new Revert('NotInvited');
+    if (m.joined) throw new Revert('AlreadyJoined');
+    if (value < t.minDeposit) throw new Revert('DepositTooLow', [value, t.minDeposit]);
+    m.joined = true; m.deposit = toU96(value); t.joinedCount += 1;
+    this.emit('MemberJoined', { tripId: id, member: from, deposit: value });
+  }
+  topUp(from, value, id) {
+    this._openTrip(id);
+    const m = this._joined(id, from);
+    if (value === 0n) throw new Revert('ZeroAmount');
+    m.deposit = toU96(m.deposit + value);
+    this.emit('DepositAdded', { tripId: id, member: from, amount: value, newDeposit: m.deposit });
+  }
+  voteRaiseMinDeposit(from, _v, id, newMin) {
+    const t = this._openTrip(id);
+    if (this.now() >= t.endTime) throw new Revert('ExpensesClosed');
+    const m = this._joined(id, from), oldMin = t.minDeposit;
+    if (newMin <= oldMin) throw new Revert('MinDepositNotHigher', [oldMin]);
+    if (newMin > UINT96_MAX) throw new Revert('AmountTooLarge');
+    m.minDepositVote = newMin;
+    const needed = Math.floor(t.joinedCount / 2) + 1, votes = [];
+    let supporters = 0, agreed = 0n;
+    for (const a of t.members) { const x = this._m(id, a).minDepositVote; if (x > oldMin) { votes.push(x); if (x >= newMin) supporters += 1; } }
+    if (votes.length >= needed) for (const c of votes) { if (c > agreed && votes.filter((x) => x >= c).length >= needed) agreed = c; }
+    this.emit('MinDepositVoteCast', { tripId: id, member: from, newMinDeposit: newMin, supporters, supportersNeeded: needed });
+    if (agreed > oldMin) { t.minDeposit = agreed; this.emit('MinDepositRaised', { tripId: id, oldMinDeposit: oldMin, newMinDeposit: agreed }); }
+  }
+  // ── Expense ledger ──
+  _begin(id, from) {
+    const t = this._openTrip(id);
+    if (this.now() >= t.endTime) throw new Revert('ExpensesClosed');
+    return [t, this._joined(id, from)];
+  }
+  _charge(id, mask, who, amount) {   // the rule: nobody can be charged past their deposit, and frozen members can't be charged
+    const m = this._m(id, who);
+    if (!m.joined) throw new Revert('NotAMember', [low(who)]);
+    const bit = 1n << BigInt(m.seat);
+    if (mask & bit) throw new Revert('DuplicateParticipant', [low(who)]);
+    const next = m.share + amount, min = this.st.trips[id].minDeposit;
+    if (m.deposit < min) throw new Revert('MemberFrozen', [low(who), (next > min ? next : min) - m.deposit]);
+    if (next > m.deposit) throw new Revert('InsufficientDeposit', [low(who), next - m.deposit]);
+    m.share = next;
+    return [mask | bit, m.seat];
+  }
+  _record(t, id, payer, from, amount, mask, count, isCustom) {
+    if (amount > UINT96_MAX) throw new Revert('AmountTooLarge');
+    payer.paid += amount;
+    const eid = ++t.expenseCount;
+    this.st.expenses[id + '|' + eid] = { payer: from, amount, participants: mask, disputedBy: 0n, participantCount: count, disputeCount: 0, isCustom, active: true };
+    t.ledgerVersion += 1;
+    return eid;
+  }
+  addExpense(from, _v, id, amount, participants, memo) {
+    const [t, payer] = this._begin(id, from);
+    const count = participants.length;
+    if (count === 0) throw new Revert('NoParticipants');
+    const share = amount / BigInt(count);
+    if (share === 0n) throw new Revert('AmountTooSmall');
+    let mask = 0n;
+    for (const p of participants) [mask] = this._charge(id, mask, p, share);
+    const charged = share * BigInt(count);
+    const eid = this._record(t, id, payer, from, charged, mask, count, false);
+    this.emit('ExpenseAdded', { tripId: id, expenseId: eid, payer: from, amount: charged, participants: participants.map(low), shares: participants.map(() => share), memo });
+    return eid;
+  }
+  addExpenseCustom(from, _v, id, participants, shares, memo) {
+    const [t, payer] = this._begin(id, from);
+    if (participants.length === 0) throw new Revert('NoParticipants');
+    if (shares.length !== participants.length) throw new Revert('LengthMismatch');
+    const eid = t.expenseCount + 1;
+    let mask = 0n, seat, total = 0n;
+    participants.forEach((p, i) => {
+      if (shares[i] === 0n) throw new Revert('ZeroShare');
+      [mask, seat] = this._charge(id, mask, p, shares[i]);
+      this.st.custom[id + '|' + eid + '|' + seat] = shares[i];
+      total += shares[i];
+    });
+    this._record(t, id, payer, from, total, mask, participants.length, true);
+    this.emit('ExpenseAdded', { tripId: id, expenseId: eid, payer: from, amount: total, participants: participants.map(low), shares: [...shares], memo });
+    return eid;
+  }
+  _reverse(t, id, eid, e) {
+    e.active = false;
+    const equal = e.isCustom ? 0n : e.amount / BigInt(e.participantCount);
+    let mask = e.participants;
+    for (let seat = 0; mask !== 0n; seat++, mask >>= 1n) {
+      if (mask & 1n) this._m(id, t.members[seat]).share -= e.isCustom ? this.st.custom[id + '|' + eid + '|' + seat] : equal;
+    }
+    this._m(id, e.payer).paid -= e.amount;
+    t.ledgerVersion += 1;
+  }
+  _needed(id, e) {
+    let others = e.participantCount;
+    if (e.participants & (1n << BigInt(this._m(id, e.payer).seat))) others -= 1;
+    return Math.floor(others / 2) + 1;
+  }
+  removeExpense(from, _v, id, eid) {
+    const t = this._openTrip(id), e = this._active(id, eid);
+    if (e.payer !== from) throw new Revert('NotPayer');
+    this._reverse(t, id, eid, e);
+    this.emit('ExpenseRemoved', { tripId: id, expenseId: eid, byDispute: false });
+  }
+  disputeExpense(from, _v, id, eid) {
+    const t = this._openTrip(id), e = this._active(id, eid), m = this._joined(id, from);
+    const bit = 1n << BigInt(m.seat);
+    if (!(e.participants & bit)) throw new Revert('NotAParticipant');
+    if (from === e.payer) throw new Revert('PayerCannotDispute');
+    if (e.disputedBy & bit) throw new Revert('AlreadyDisputed');
+    e.disputedBy |= bit; e.disputeCount += 1;
+    const needed = this._needed(id, e);
+    this.emit('ExpenseDisputed', { tripId: id, expenseId: eid, member: from, disputes: e.disputeCount, disputesNeeded: needed });
+    if (e.disputeCount >= needed) { this._reverse(t, id, eid, e); this.emit('ExpenseRemoved', { tripId: id, expenseId: eid, byDispute: true }); }
+  }
+  // ── Settlement ──
+  voteToSettle(from, _v, id) {
+    const t = this._openTrip(id), m = this._joined(id, from);
+    if (t.votesVersion !== t.ledgerVersion) { t.votesVersion = t.ledgerVersion; t.settleVotes = 0; }
+    if (m.votedVersion === t.ledgerVersion) throw new Revert('AlreadyVoted');
+    m.votedVersion = t.ledgerVersion; t.settleVotes += 1;
+    const needed = Math.floor(t.joinedCount / 2) + 1;
+    this.emit('SettleVoteCast', { tripId: id, member: from, votes: t.settleVotes, votesNeeded: needed });
+    if (t.settleVotes >= needed) { t.status = 'Settled'; this.emit('TripSettled', { tripId: id, byDeadline: false }); }
+  }
+  forceSettle(from, _v, id) {
+    const t = this._openTrip(id);
+    this._joined(id, from);
+    const allowedAt = t.endTime + this.st.disputeWindow;
+    if (this.now() < allowedAt) throw new Revert('TooEarly', [BigInt(allowedAt)]);
+    t.status = 'Settled';
+    this.emit('TripSettled', { tripId: id, byDeadline: true });
+  }
+  withdraw(from, _v, id) {
+    const t = this._trip(id);
+    if (t.status !== 'Settled') throw new Revert('TripNotSettled');
+    const m = this._joined(id, from);
+    if (m.withdrawn) throw new Revert('AlreadyWithdrawn');
+    const payout = m.deposit + m.paid - m.share;
+    if (payout === 0n) throw new Revert('NothingToWithdraw');
+    m.withdrawn = true;
+    this.st.wallets[from] = this.wallet(from) + payout;
+    this.emit('Withdrawn', { tripId: id, member: from, amount: payout });
+  }
+  // ── Views: same outputs, in the same order, as the contract's view functions ──
+  view(fn, a) {
+    if (fn === 'minDepositFor') return [minDepositFor(BigInt(a[0]), Number(a[1]))];
+    if (fn === 'BUFFER_PERCENT') return [BUFFER_PERCENT];
+    const id = Number(a[0]);
+    switch (fn) {
+      case 'tripCount': return [BigInt(this.st.tripCount)];
+      case 'DISPUTE_WINDOW': return [BigInt(this.st.disputeWindow)];
+      case 'getTrip': {
+        const t = this._trip(id);
+        let pot = 0n;
+        for (const w of t.members) { const m = this._m(id, w); if (m.joined && !m.withdrawn) pot += m.deposit + m.paid - m.share; }
+        return [t.name, t.organizer, t.minDeposit, BigInt(t.members.length), BigInt(t.joinedCount), BigInt(t.expenseCount), pot, t.status === 'Settled'];
+      }
+      case 'getSettlementInfo': {
+        const t = this._trip(id);
+        return [t.status === 'Settled', BigInt(t.votesVersion === t.ledgerVersion ? t.settleVotes : 0), BigInt(Math.floor(t.joinedCount / 2) + 1), BigInt(t.endTime), BigInt(t.endTime + this.st.disputeWindow)];
+      }
+      case 'getMembers': return [[...this._trip(id).members]];
+      case 'getBalance': { this._trip(id); const m = this._m(id, a[1]); return [m.paid - m.share]; }
+      case 'getMemberInfo': {
+        const t = this._trip(id), m = this._m(id, a[1]);
+        return [m.joined, m.deposit, m.paid, m.share, m.paid - m.share, m.joined && !m.withdrawn ? m.deposit + m.paid - m.share : 0n, m.deposit - m.share, m.joined && m.votedVersion === t.ledgerVersion, m.withdrawn, m.joined && m.deposit < t.minDeposit];
+      }
+      case 'getExpense': {
+        this._trip(id);
+        const eid = Number(a[1]), e = this.st.expenses[id + '|' + eid];
+        if (!e) throw new Revert('ExpenseNotActive');
+        const t = this.st.trips[id], ps = [], ss = [];
+        let mask = e.participants;
+        for (let seat = 0; mask !== 0n; seat++, mask >>= 1n) {
+          if (mask & 1n) { ps.push(t.members[seat]); ss.push(e.isCustom ? this.st.custom[id + '|' + eid + '|' + seat] : e.amount / BigInt(e.participantCount)); }
+        }
+        return [e.payer, e.amount, e.active, e.isCustom, BigInt(e.disputeCount), BigInt(this._needed(id, e)), ps, ss];
+      }
+    }
+    throw new Error('Unknown view ' + fn);
+  }
+}
+// @@SIM-END
+
+// @@ABI-BEGIN
+// ═════════ 2. Talking to the real contract: a tiny ABI encoder/decoder (no libraries) ═════════
+// Function selectors, event topics and error selectors below were generated from the compiled contract's ABI.
+const FN={"BUFFER_PERCENT":["0x833497ec",[],["uint256"]],"DISPUTE_WINDOW":["0xf585dc57",[],["uint64"]],"MAX_MEMBERS":["0xea0e35b1",[],["uint8"]],"MAX_TRIP_LENGTH":["0x9e6a3163",[],["uint64"]],"addExpense":["0x43842caf",["uint256","uint256","address[]","string"],["uint256"]],"addExpenseCustom":["0x7830b4a5",["uint256","address[]","uint256[]","string"],["uint256"]],"createTrip":["0x09a017c6",["string","address[]","uint256","uint64"],["uint256"]],"disputeExpense":["0x5ef3a59c",["uint256","uint256"],[]],"forceSettle":["0xb17f1983",["uint256"],[]],"getBalance":["0xb0a79459",["uint256","address"],["int256"]],"getExpense":["0x8ed56d8b",["uint256","uint256"],["address","uint256","bool","bool","uint256","uint256","address[]","uint256[]"]],"getMemberInfo":["0x1e67939e",["uint256","address"],["bool","uint256","uint256","uint256","int256","uint256","uint256","bool","bool","bool"]],"getMembers":["0xc477ecab",["uint256"],["address[]"]],"getSettlementInfo":["0x71892da8",["uint256"],["bool","uint256","uint256","uint256","uint256"]],"getTrip":["0x01011705",["uint256"],["string","address","uint256","uint256","uint256","uint256","uint256","bool"]],"joinTrip":["0x13c3ea33",["uint256"],[]],"minDepositFor":["0x1423a8f2",["uint256","uint256"],["uint256"]],"removeExpense":["0x9b641a60",["uint256","uint256"],[]],"topUp":["0x50017f3e",["uint256"],[]],"tripCount":["0x69fc6cbe",[],["uint256"]],"voteRaiseMinDeposit":["0xbfa7a929",["uint256","uint256"],[]],"voteToSettle":["0x84a9398a",["uint256"],[]],"withdraw":["0x2e1a7d4d",["uint256"],[]]};
+const ERR={"0x09dd1236":["AlreadyDisputed",[]],"0x552226f8":["AlreadyInvited",["address"]],"0x003b2682":["AlreadyJoined",[]],"0x7c9a1cf9":["AlreadyVoted",[]],"0x6507689f":["AlreadyWithdrawn",[]],"0x06250401":["AmountTooLarge",[]],"0xc2f5625a":["AmountTooSmall",[]],"0xea691a4b":["DepositTooLow",["uint256","uint256"]],"0xb5366d92":["DuplicateParticipant",["address"]],"0x0a0a582c":["ExpenseNotActive",[]],"0x1f2d5334":["ExpensesClosed",[]],"0x65064de2":["InsufficientDeposit",["address","uint256"]],"0x76166401":["InvalidDuration",[]],"0xff633a38":["LengthMismatch",[]],"0xeea622e9":["MemberFrozen",["address","uint256"]],"0x45046baa":["MinDepositNotHigher",["uint256"]],"0x8b6a4730":["NoParticipants",[]],"0xc74f99ae":["NotAMember",["address"]],"0x179e806d":["NotAParticipant",[]],"0x779a6f41":["NotInvited",[]],"0x1435e357":["NotPayer",[]],"0xd0d04f60":["NothingToWithdraw",[]],"0xfe1017dc":["PayerCannotDispute",[]],"0x2a35a324":["TooEarly",["uint256"]],"0x56591865":["TooManyMembers",[]],"0x90b8ec18":["TransferFailed",[]],"0x4384b9c7":["TripNotFound",[]],"0x671fd3ca":["TripNotOpen",[]],"0xab2e83b5":["TripNotSettled",[]],"0xd92e233d":["ZeroAddress",[]],"0x1f2a2005":["ZeroAmount",[]],"0xfc6f9677":["ZeroShare",[]]};
+const EV={"0x76d87a38ad16053207db74315de82a76993663352594bceede4bcedea60f4100":["DepositAdded",[["tripId","uint256",1],["member","address",1],["amount","uint256",0],["newDeposit","uint256",0]]],"0x55fb9ab79c286510e7ced2012ae2375bd65f0579b6355193ff71a583c74265c8":["ExpenseAdded",[["tripId","uint256",1],["expenseId","uint256",1],["payer","address",1],["amount","uint256",0],["participants","address[]",0],["shares","uint256[]",0],["memo","string",0]]],"0x0ce45b7058564256361388ad0e28e26141161156ad1495c250bb830ea57459d6":["ExpenseDisputed",[["tripId","uint256",1],["expenseId","uint256",1],["member","address",1],["disputes","uint256",0],["disputesNeeded","uint256",0]]],"0xa1d119d7bcf4be3a05b4b7f8a9d2347b4fa5c46af21a89d410ad60471dbfdf8d":["ExpenseRemoved",[["tripId","uint256",1],["expenseId","uint256",1],["byDispute","bool",0]]],"0xf4f82575ee84a81aac4be52b6a368e9ba9df524b4f5cf8177d7cfbabe861820c":["MemberJoined",[["tripId","uint256",1],["member","address",1],["deposit","uint256",0]]],"0x75a085f544e7c9d4543810b0b3e01e205bf35f226699d03fb53bfbe23ccc93dd":["MinDepositRaised",[["tripId","uint256",1],["oldMinDeposit","uint256",0],["newMinDeposit","uint256",0]]],"0xa6b8b8511c652b68e6bc18863d45f33988fbbf13c7879f84fa553f0bdeccc475":["MinDepositVoteCast",[["tripId","uint256",1],["member","address",1],["newMinDeposit","uint256",0],["supporters","uint256",0],["supportersNeeded","uint256",0]]],"0x3f9a6a09deac9f13b6a56bb9fca302bce57c6883e5684fcc182bd53b3c61a006":["SettleVoteCast",[["tripId","uint256",1],["member","address",1],["votes","uint256",0],["votesNeeded","uint256",0]]],"0x7796a61e02ee8f076647b361e14f3a4ae638dfbcd1e079603784b6f6de89bfb8":["TripCreated",[["tripId","uint256",1],["organizer","address",1],["name","string",0],["estimatedBudget","uint256",0],["minDeposit","uint256",0],["expensesCloseAt","uint64",0],["members","address[]",0]]],"0xcae66ed4551bc639b621b9c024f1697937457a1d9463a102bd80d4f26a68d395":["TripSettled",[["tripId","uint256",1],["byDeadline","bool",0]]],"0xcf7d23a3cbe4e8b36ff82fd1b05b1b17373dc7804b4ebbd6e2356716ef202372":["Withdrawn",[["tripId","uint256",1],["member","address",1],["amount","uint256",0]]]};
+
+const isDyn = (t) => t === 'string' || t.endsWith('[]');
+function encWord(t, v) {   // one 32-byte word as 64 hex characters
+  if (t === 'address') return low(v).replace(/^0x/, '').padStart(64, '0');
+  if (t === 'bool') return (v ? '1' : '0').padStart(64, '0');
+  let n = BigInt(v);
+  if (n < 0n) n += 1n << 256n;
+  return n.toString(16).padStart(64, '0');
+}
+function encDyn(t, v) {
+  if (t === 'string') {
+    const h = [...new TextEncoder().encode(v)].map((b) => b.toString(16).padStart(2, '0')).join('');
+    return encWord('uint256', h.length / 2) + h.padEnd(Math.ceil(h.length / 64) * 64, '0');
+  }
+  return encWord('uint256', v.length) + v.map((x) => encWord(t.slice(0, -2), x)).join('');
+}
+function encodeArgs(types, vals) {
+  let head = '', tail = '';
+  types.forEach((t, i) => {
+    if (isDyn(t)) { head += encWord('uint256', 32 * types.length + tail.length / 2); tail += encDyn(t, vals[i]); }
+    else head += encWord(t, vals[i]);
+  });
+  return head + tail;
+}
+function decodeArgs(types, hex) {
+  const at = (byte) => hex.slice(byte * 2, byte * 2 + 64);
+  const num = (h) => BigInt('0x' + (h || '0'));
+  const one = (t, h) => {
+    if (t === 'address') return '0x' + h.slice(24);
+    if (t === 'bool') return num(h) !== 0n;
+    if (t.startsWith('int')) { const x = num(h); return x >= 1n << 255n ? x - (1n << 256n) : x; }
+    return num(h);
+  };
+  return types.map((t, i) => {
+    if (!isDyn(t)) return one(t, at(32 * i));
+    const off = Number(num(at(32 * i))), len = Number(num(at(off)));
+    if (t === 'string') {
+      const bytes = (hex.slice((off + 32) * 2, (off + 32 + len) * 2).match(/../g) || []).map((b) => parseInt(b, 16));
+      return new TextDecoder().decode(new Uint8Array(bytes));
+    }
+    return Array.from({ length: len }, (_, k) => one(t.slice(0, -2), at(off + 32 + 32 * k)));
+  });
+}
+const encodeCall = (fn, args) => FN[fn][0] + encodeArgs(FN[fn][1], args);
+function decodeError(data) {
+  const e = ERR[String(data).slice(0, 10).toLowerCase()];
+  return e ? new Revert(e[0], decodeArgs(e[1], data.slice(10))) : null;
+}
+function decodeLog(log) {
+  const ev = EV[log.topics[0]];
+  if (!ev) return null;
+  const args = {}, rest = ev[1].filter((p) => !p[2]);
+  let k = 1;
+  for (const [name, type, indexed] of ev[1]) if (indexed) args[name] = decodeArgs([type], log.topics[k++].slice(2))[0];
+  decodeArgs(rest.map((p) => p[1]), log.data.slice(2)).forEach((v, i) => { args[rest[i][0]] = v; });
+  return { name: ev[0], args };
+}
+// @@ABI-END
+
+// ═════════ 3. Two backends with the same shape: call (read) and send (transaction) ═════════
+class DemoBackend {
+  constructor() { this.sim = new Sim(120); for (const p of PEOPLE) this.sim.fund(p.addr, E('0.05')); }
+  now() { return this.sim.now(); }
+  async call(fn, args) { return this.sim.view(fn, args); }
+  async send(from, fn, args, value = 0n) { this.sim.exec(from, fn, args, value); return {}; }
+  async txs(tripId) { return this.sim.st.txs.filter((x) => x.events.some((e) => Number(e.args.tripId) === tripId)); }
+}
+function revertFrom(err) {
+  if (err && (err.code === 4001 || /user (rejected|denied)/i.test(err.message || ''))) return new Revert('UserRejected');
+  const found = [];
+  const walk = (x, depth) => {
+    if (depth > 5 || x == null) return;
+    if (typeof x === 'string') { for (const h of x.match(/0x[0-9a-fA-F]{8,}/g) || []) found.push(h); return; }
+    if (typeof x === 'object') for (const k of Object.keys(x)) walk(x[k], depth + 1);
+  };
+  walk(err, 0);
+  for (const h of found) { const r = decodeError(h); if (r) return r; }
+  return new Error((err && ((err.data && err.data.message) || err.message)) || 'Transaction failed');
+}
+class LiveBackend {
+  constructor() { this.addr = ''; this.account = ''; this.chain = ''; this.sent = new Set(); }
+  get eth() { return window.ethereum; }
+  now() { return Math.floor(Date.now() / 1000); }
+  ready() { return !!(this.eth && /^0x[0-9a-f]{40}$/.test(this.addr) && this.chain === SEPOLIA); }
+  rpc(method, params = []) { return this.eth.request({ method, params }); }
+  async call(fn, args) {
+    const out = await this.rpc('eth_call', [{ to: this.addr, data: encodeCall(fn, args) }, 'latest']).catch((e) => { throw revertFrom(e); });
+    if (!out || out === '0x') throw new Error('No SplitLock contract at this address on Sepolia');
+    return decodeArgs(FN[fn][2], out.slice(2));
+  }
+  async send(from, fn, args, value = 0n) {
+    const tx = { from: this.account, to: this.addr, data: encodeCall(fn, args), value: '0x' + value.toString(16) };
+    try { await this.rpc('eth_call', [tx, 'latest']); } catch (e) { throw revertFrom(e); }   // free dry run: shows the contract's own error before anything is sent
+    let hash;
+    try { hash = await this.rpc('eth_sendTransaction', [tx]); } catch (e) { throw revertFrom(e); }
+    this.sent.add(hash);
+    toast('pending', 'Sent to Sepolia', 'Waiting for the next block (about 12 s)…', hash);
+    for (let i = 0; i < 150; i++) {
+      const r = await this.rpc('eth_getTransactionReceipt', [hash]);
+      if (r) { if (r.status !== '0x1') throw new Revert('TxFailed', [hash]); return { hash, gasUsed: BigInt(r.gasUsed) }; }
+      await sleep(2000);
+    }
+    throw new Error('Still pending after 5 minutes. Check Etherscan.');
+  }
+  async txs(tripId) {
+    const filter = { address: this.addr, topics: [null, '0x' + encWord('uint256', tripId)], toBlock: 'latest' };
+    let logs;
+    try { logs = await this.rpc('eth_getLogs', [{ ...filter, fromBlock: 'earliest' }]); }
+    catch { const latest = Number(await this.rpc('eth_blockNumber')); logs = await this.rpc('eth_getLogs', [{ ...filter, fromBlock: '0x' + Math.max(0, latest - 9000).toString(16) }]); }
+    const byTx = new Map();
+    for (const l of logs) {
+      const ev = decodeLog(l);
+      if (!ev) continue;
+      if (!byTx.has(l.transactionHash)) byTx.set(l.transactionHash, { hash: l.transactionHash, block: Number(l.blockNumber), events: [] });
+      byTx.get(l.transactionHash).events.push(ev);
+    }
+    return [...byTx.values()];
+  }
+}
+
+// ═════════ 4. Loading one trip into a view model (same code for both modes) ═════════
+async function loadView(b, tripId) {
+  const tripCount = Number((await b.call('tripCount', []))[0]);
+  const v = { tripCount, tripId: Math.min(tripId || tripCount, tripCount), trip: null, now: b.now() };
+  if (!tripCount) return v;
+  const id = v.tripId;
+  const [g, s, [members]] = await Promise.all([b.call('getTrip', [id]), b.call('getSettlementInfo', [id]), b.call('getMembers', [id])]);
+  v.trip = { name: g[0], organizer: low(g[1]), minDeposit: g[2], joinedCount: Number(g[4]), expenseCount: Number(g[5]), pot: g[6], settled: g[7] };
+  v.settle = { votes: Number(s[1]), needed: Number(s[2]), closeAt: Number(s[3]), forceAt: Number(s[4]) };
+  const infos = await Promise.all(members.map((a) => b.call('getMemberInfo', [id, a])));
+  v.members = members.map((a, i) => { const m = infos[i]; return { addr: low(a), seat: i, joined: m[0], deposit: m[1], paid: m[2], share: m[3], balance: m[4], payout: m[5], room: m[6], voted: m[7], withdrawn: m[8], frozen: m[9] }; });
+  const ids = Array.from({ length: v.trip.expenseCount }, (_, i) => i + 1);
+  const ex = await Promise.all(ids.map((e) => b.call('getExpense', [id, e])));
+  v.expenses = ex.map((x, i) => ({ id: ids[i], payer: low(x[0]), amount: x[1], active: x[2], isCustom: x[3], disputes: Number(x[4]), needed: Number(x[5]), participants: x[6].map(low), shares: x[7], memo: '', disputers: [], hash: '' }));
+  v.minVotes = {};
+  v.txs = await b.txs(id).catch(() => null);
+  for (const tx of v.txs || []) for (const e of tx.events) {
+    const x = v.expenses[Number(e.args.expenseId) - 1];
+    if (x && e.name === 'ExpenseAdded') { x.memo = e.args.memo; x.hash = tx.hash || ''; }
+    if (x && e.name === 'ExpenseDisputed') x.disputers.push(low(e.args.member));
+    if (e.name === 'MinDepositVoteCast') v.minVotes[low(e.args.member)] = BigInt(e.args.newMinDeposit);
+    if (e.name === 'TripCreated') v.budget = BigInt(e.args.estimatedBudget);
+  }
+  return v;
+}
+
+// ═════════ 5. App state and shared helpers ═════════
+const app = { mode: 'demo', demo: new DemoBackend(), live: new LiveBackend(), tripId: 0, actor: H, v: null, busy: false, story: 'main', tour: 0, blocked: [], names: {}, sheet: null, trips: null, prevSigs: null, moreOpen: null, seenKey: '', seen: new Set(), knownTrips: null, lastBlock: '', lastSig: '', sheetKey: '', linkNote: '' };
+const F = { amount: '0.004', memo: '', split: 'equal', picks: {}, exact: {}, topup: '0.001', join: '', raise: '', tname: 'Weekend in Atlanta', budget: '0.01', deposit: '', invite: {}, inviteText: '', dur: '86400', caddr: '', book: '' };
+try { F.caddr = localStorage.getItem('splitlock.addr') || ''; app.names = JSON.parse(localStorage.getItem('splitlock.names') || '{}'); } catch { /* storage unavailable: fine */ }
+const B = () => (app.mode === 'demo' ? app.demo : app.live);
+const me = () => (app.mode === 'demo' ? app.actor : app.live.account);
+const $ = (id) => document.getElementById(id);
+const myInfo = (v) => (v && v.members ? v.members.find((m) => m.addr === me()) : null);
+
+function nameOf(a) {
+  a = low(a);
+  if (app.mode === 'demo') { const p = PEOPLE.find((x) => x.addr === a); return p ? p.name : short(a); }
+  return app.names[a] || short(a);
+}
+const youOr = (a) => (low(a) === me() ? 'You' : nameOf(a));
+function avatar(a, sm) {
+  const v = app.v, seat = v && v.members ? v.members.findIndex((m) => m.addr === low(a)) : -1;
+  const i = seat >= 0 ? seat : PEOPLE.findIndex((p) => p.addr === low(a));
+  const n = nameOf(a), letter = n.startsWith('0x') ? n[2] : n[0];
+  return `<span class="av${sm ? ' sm' : ''}" style="background:${AV[(i < 0 ? 5 : i) % AV.length]}">${esc((letter || '?').toUpperCase())}</span>`;
+}
+const WHY = {
+  InsufficientDeposit: (a) => (low(a[0]) === me() ? `Your deposit can't cover your share. Top up ${fmt(a[1])} ETH first.` : `${nameOf(a[0])}'s deposit can't cover this share. ${nameOf(a[0])} needs to top up ${fmt(a[1])} ETH first.`),
+  MemberFrozen: (a) => (low(a[0]) === me() ? `You're below the group's new minimum deposit. Top up ${fmt(a[1])} ETH to be included.` : `${nameOf(a[0])} is frozen: below the group's new minimum deposit. ${nameOf(a[0])} needs to top up ${fmt(a[1])} ETH first.`),
+  MinDepositNotHigher: (a) => `The minimum is already ${fmt(a[0])} ETH. Votes can only raise it.`,
+  DepositTooLow: (a) => `The deposit is too small: ${fmt(a[0])} ETH sent, at least ${fmt(a[1])} ETH needed.`,
+  NotInvited: () => `You're not on this trip's member list.`,
+  NotAMember: (a) => (low(a[0]) === me() ? `You haven't joined this trip yet.` : `${nameOf(a[0])} hasn't joined this trip (no deposit yet).`),
+  AlreadyJoined: () => `You've already joined. Use Top up to add more.`,
+  AlreadyVoted: () => `You already voted on this version of the ledger.`,
+  AlreadyDisputed: () => `You already disputed this expense.`,
+  PayerCannotDispute: () => `You can't dispute your own expense. Remove it instead.`,
+  NotAParticipant: () => `Only people charged by this expense can dispute it.`,
+  NotPayer: () => `Only the person who paid can remove this expense.`,
+  ExpensesClosed: () => `This trip's expense window has ended. You can still dispute, vote and settle.`,
+  TooEarly: (a) => `Force settle opens in ${span(Number(a[0]) - B().now())}.`,
+  TripNotOpen: () => `This trip is already settled.`,
+  TripNotSettled: () => `The trip has to be settled before anyone can withdraw.`,
+  NothingToWithdraw: () => `Your whole deposit went to your share, so there's nothing left to withdraw.`,
+  AlreadyWithdrawn: () => `You've already withdrawn your payout.`,
+  ZeroAmount: () => `Enter an amount above zero.`,
+  NoParticipants: () => `Pick at least one person to split with.`,
+  DuplicateParticipant: (a) => `${nameOf(a[0])} is listed twice.`,
+  LengthMismatch: () => `Every person needs an amount.`,
+  ZeroShare: () => `A share of 0 isn't allowed. Leave that person out instead.`,
+  AmountTooSmall: () => `That amount is too small to split.`,
+  AmountTooLarge: () => `That amount is too large.`,
+  InvalidDuration: () => `Pick a trip length between 1 second and 365 days.`,
+  TooManyMembers: () => `A trip can have at most 64 members.`,
+  ZeroAddress: () => `The empty address can't be invited.`,
+  AlreadyInvited: (a) => `${nameOf(a[0])} is listed twice (you're added automatically).`,
+  TripNotFound: () => `There's no trip with that number.`,
+  ExpenseNotActive: () => `That expense was already removed or voided.`,
+  TransferFailed: () => `Your address couldn't receive ETH.`,
+  WalletTooLow: (a) => `This wallet only has ${fmt(a[0])} ETH.`,
+  UserRejected: () => `You rejected the transaction in MetaMask.`,
+  TxFailed: () => `The transaction failed on-chain.`,
+};
+const why = (e) => (e instanceof Revert && WHY[e.errName] ? WHY[e.errName](e.args) : e.message || String(e));
+const errLabel = (e) => (e instanceof Revert ? e.errName + (e.args.length ? '(' + e.args.map((x) => (typeof x === 'bigint' ? x.toString() : nameOf(x))).join(', ') + ')' : '') : '');
+const VERB = { createTrip: 'create a trip', joinTrip: 'join', topUp: 'top up', voteRaiseMinDeposit: 'raise the minimum', addExpense: 'add an expense', addExpenseCustom: 'add an expense', removeExpense: 'remove an expense', disputeExpense: 'dispute an expense', voteToSettle: 'vote to settle', forceSettle: 'force settle', withdraw: 'withdraw' };
+const SUCCESS = { createTrip: 'Trip created', joinTrip: 'You joined the trip', topUp: 'Deposit topped up', voteRaiseMinDeposit: 'Vote recorded', addExpense: 'Expense added', addExpenseCustom: 'Expense added', removeExpense: 'Expense removed', disputeExpense: 'Dispute recorded', voteToSettle: 'Vote recorded', forceSettle: 'Trip force-settled', withdraw: 'Payout sent' };
+
+function placeOver(el) {   // overlays line up with the phone, wherever it sits on the page
+  const r = $('app').getBoundingClientRect(), vh = window.innerHeight;
+  el.style.left = r.left + 'px';
+  el.style.width = r.width + 'px';
+  if (el.id === 'toasts') { el.style.top = Math.max(14, r.top + 14) + 'px'; return; }
+  const rad = getComputedStyle($('app')).borderTopLeftRadius, top = Math.max(0, r.top), gap = Math.max(0, vh - r.bottom), rr = (on) => (on ? rad : '0');
+  el.style.bottom = gap + 'px';
+  if (el.classList.contains('scrim')) { el.style.top = top + 'px'; el.style.borderRadius = `${rr(r.top > 0)} ${rr(r.top > 0)} ${rr(gap > 0)} ${rr(gap > 0)}`; }
+  else { el.style.maxHeight = Math.max(260, vh - top - gap - 16) + 'px'; el.style.borderRadius = `26px 26px ${rr(gap > 0)} ${rr(gap > 0)}`; }
+}
+function toast(kind, title, body, hash) {
+  const box = $('toasts'), el = document.createElement('div');
+  placeOver(box);
+  if (kind !== 'pending') for (const old of box.querySelectorAll('.pending')) old.remove();
+  el.className = 'toast ' + kind;
+  el.innerHTML = `<b>${esc(title)}</b>${esc(body)}${hash ? `<br><a href="https://sepolia.etherscan.io/tx/${esc(hash)}" target="_blank" rel="noopener">View on Etherscan</a>` : ''}`;
+  box.prepend(el);
+  for (const old of [...box.children].slice(2)) old.remove();
+  setTimeout(() => el.remove(), kind === 'pending' ? 120000 : kind === 'bad' ? 9000 : 5000);
+}
+
+// Every action ends up here: run one contract function as `from`, then reload and redraw.
+async function perform(from, fn, args, value = 0n, opts = {}) {
+  if (app.busy) return false;
+  app.busy = true; document.body.classList.add('busy');
+  let ok = false;
+  try {
+    const r = await B().send(from, fn, args, value);
+    ok = true;
+    if (fn === 'createTrip') app.tripId = Number((await B().call('tripCount', []))[0]);
+    app.sheet = null;
+    if (!opts.quiet) toast('', SUCCESS[fn] || 'Done', r.gasUsed ? `Gas used: ${r.gasUsed.toLocaleString()}` : `${nameOf(from)} · ${GAS[fn] || ''} gas on-chain`, r.hash);
+  } catch (e) {
+    if (app.mode === 'demo') app.blocked.push({ from: low(from), fn, err: e, time: B().now(), tripId: app.tripId, seq: (app.demo.sim.st.seq || 0) * 2 + 1 });
+    const title = !(e instanceof Revert) ? 'Something went wrong' : { UserRejected: 'Cancelled', WalletTooLow: 'Not enough ETH', TxFailed: 'Transaction failed' }[e.errName] || 'Blocked by the contract';
+    if (!opts.quiet) toast('bad', title, why(e) + (title === 'Blocked by the contract' ? ` (${errLabel(e)})` : ''));
+  }
+  try { await refresh(); } finally { app.busy = false; document.body.classList.remove('busy'); }   // stay busy until the screen shows the result
+  return ok;
+}
+// Refreshes never overlap: a call made during one gets a fresh pass that starts after it.
+let inflight = null, again = false;
+function refresh() {
+  if (inflight) { again = true; return inflight; }
+  inflight = (async () => { do { again = false; await refreshOnce(); } while (again); inflight = null; })();
+  return inflight;
+}
+async function refreshOnce() {
+  app.readError = '';
+  try {
+    if (app.mode === 'live' && !app.live.ready()) app.v = null;
+    else {
+      let v = await loadView(B(), app.tripId);
+      if (app.mode === 'live') v = await followNewTrip(v);
+      app.v = v; app.tripId = v.tripId;
+      if (app.mode === 'live') notifyNew(v);
+    }
+  } catch (e) {
+    app.readError = why(e);
+    if (app.v && app.mode === 'live') toast('bad', 'Could not refresh', app.readError);   // keep the last good screen through a network hiccup
+    else app.v = null;
+  }
+  const sig = [app.mode, me(), app.readError, app.live.chain, app.live.addr].join('|') + JSON.stringify(app.v, (k, x) => (k === 'now' ? Math.floor(x / 60) : typeof x === 'bigint' ? x.toString() : x));
+  if (app.mode === 'live' && sig === app.lastSig) return;   // nothing new on-chain: leave the screen alone
+  app.lastSig = sig;
+  render();
+}
+// Live: a new trip that includes you opens by itself, like being added to a group.
+async function followNewTrip(v) {
+  const seen = app.knownTrips;
+  app.knownTrips = v.tripCount;
+  if (seen === null || v.tripCount <= seen) return v;
+  const id = v.tripCount, [[members], g] = await Promise.all([B().call('getMembers', [id]), B().call('getTrip', [id])]);
+  if (!members.map(low).includes(me()) || low(g[1]) === me()) return v;
+  toast('', `${youOr(g[1])} added you to ${g[0]}`, `Minimum deposit ${fmt(g[2])} ETH. Tap Join to lock yours.`);
+  return v.tripId === id ? v : loadView(B(), id);
+}
+// Live: when a teammate's transaction lands, say so, like a payment app's notification.
+function notifyNew(v) {
+  if (!v.trip || !v.txs) return;
+  const key = app.live.addr + '|' + v.tripId;
+  if (app.seenKey !== key) { app.seenKey = key; app.seen = new Set(v.txs.map((t) => t.hash)); return; }   // what was already there isn't news
+  const fresh = v.txs.filter((t) => !app.seen.has(t.hash));
+  for (const t of fresh) app.seen.add(t.hash);
+  for (const t of fresh.slice(-2)) {
+    if (app.live.sent.has(t.hash)) continue;   // this browser's own transactions already got a toast
+    const h = headline(t.events, v);
+    if (h) toast('', h[0], h[1], t.hash);
+  }
+}
+function headline(events, v) {   // the one line that best sums up a transaction: [title, detail]
+  const by = (n) => events.find((e) => e.name === n);
+  const memo = (id) => { const x = v.expenses[Number(id) - 1]; return '“' + ((x && x.memo) || 'expense #' + id) + '”'; };
+  let e;
+  if ((e = by('TripSettled'))) return ['Trip settled', e.args.byDeadline ? 'The deadline passed. Withdrawals are open.' : 'A majority voted. Withdrawals are open.'];
+  if ((e = by('ExpenseRemoved'))) { const x = v.expenses[Number(e.args.expenseId) - 1]; return e.args.byDispute ? ['Expense voided', `The group voided ${memo(e.args.expenseId)}. Every charge was reversed.`] : [`${x ? youOr(x.payer) : 'The payer'} removed ${memo(e.args.expenseId)}`, 'Every charge was reversed.']; }
+  if ((e = by('MinDepositRaised'))) return ['Minimum deposit raised', `${fmt(BigInt(e.args.oldMinDeposit))} → ${fmt(BigInt(e.args.newMinDeposit))} ETH`];
+  if ((e = by('TripCreated'))) return [`${youOr(e.args.organizer)} created ${e.args.name}`, `Minimum deposit ${fmt(BigInt(e.args.minDeposit))} ETH each`];
+  if ((e = by('ExpenseAdded'))) return [`${youOr(e.args.payer)} paid for ${e.args.memo || 'an expense'}`, `${fmt(BigInt(e.args.amount))} ETH · split ${e.args.participants.length} ${e.args.participants.length === 1 ? 'way' : 'ways'}`];
+  if ((e = by('ExpenseDisputed'))) return [`${youOr(e.args.member)} disputed ${memo(e.args.expenseId)}`, `${e.args.disputes} of ${e.args.disputesNeeded} needed to void it`];
+  if ((e = by('SettleVoteCast'))) return [`${youOr(e.args.member)} voted to settle`, `${e.args.votes} of ${e.args.votesNeeded} votes`];
+  if ((e = by('MinDepositVoteCast'))) return [`${youOr(e.args.member)} voted to raise the minimum`, `to ${fmt(BigInt(e.args.newMinDeposit))} ETH (${e.args.supporters} of ${e.args.supportersNeeded})`];
+  if ((e = by('MemberJoined'))) return [`${youOr(e.args.member)} joined`, `Locked ${fmt(BigInt(e.args.deposit))} ETH`];
+  if ((e = by('DepositAdded'))) return [`${youOr(e.args.member)} topped up`, `${fmt(BigInt(e.args.amount))} ETH`];
+  if ((e = by('Withdrawn'))) return [`${youOr(e.args.member)} withdrew`, `${fmt(BigInt(e.args.amount))} ETH`];
+  return null;
+}
+
+// ═════════ 6. The app screen ═════════
+function render() { renderPresenter(); renderApp(); renderSheet(false); flashChanges(); }
+function renderApp() {
+  const v = app.v, live = app.mode === 'live';
+  let body;
+  if (live && (!app.live.ready() || (!v && app.readError))) body = setupCard();
+  else if (!v || !v.trip) body = `<section class="card"><div class="cardtop"><b>No trip yet</b><span class="status">${live ? 'Sepolia' : 'Demo'}</span></div><div class="pot num">0<small>ETH</small></div><div class="potlabel">Create a trip and invite your friends. ${live ? '' : 'Or press Next step in the demo controls.'}</div></section>`;
+  else body = hero(v) + alerts(v) + quick(v) + people(v) + feed(v);
+  $('app').innerHTML = `<header class="appbar">${LOGO}<span class="wm">SplitLock</span><span class="net ${app.mode}">${live ? (app.live.ready() ? 'Sepolia' : 'Not connected') : 'Demo'}</span><button type="button" class="mebtn" data-act="sheet" data-sheet="settings" aria-label="Account and settings">${me() ? avatar(me()) : '<span class="av" style="background:var(--soft)">?</span>'}</button></header>${body}${cta(v)}`;
+}
+function setupCard() {
+  const L = app.live;
+  return `<section class="card"><div class="cardtop"><b>Live on Sepolia</b><span class="status">setup</span></div><div class="potlabel" style="margin-top:12px">Connect this app to the deployed SplitLock contract.</div></section>
+    <section class="sec">${app.readError && L.ready() ? `<p class="alert" style="width:100%;margin:0 0 10px">Couldn't read the contract: ${esc(app.readError)}. Check the address in Settings.</p>` : ''}<ol class="steps"><li>Deploy <code>SplitLock.sol</code> in Remix and copy its address.</li><li>Open <b>Settings</b> (your avatar, top right) and paste the address.</li><li>Connect MetaMask on Sepolia.</li></ol>
+    ${L.eth ? '' : `<p class="alert">MetaMask isn't available in this window. Serve the page (run <code>python3 -m http.server 8000</code> in the repo folder, then open <code>localhost:8000/demo/webapp/</code>) or use a GitHub Pages link. MetaMask doesn't run on pages opened straight from a file.</p>`}</section>`;
+}
+function hero(v) {
+  const t = v.trip, s = v.settle, my = myInfo(v);
+  const status = t.settled ? 'Settled' : v.now < s.closeAt ? `Open · ${spanShort(s.closeAt - v.now)} left` : v.now < s.forceAt ? 'Dispute window' : 'Ready to settle';
+  let mine;
+  if (my && my.joined) {
+    const back = my.withdrawn ? my.deposit + my.paid - my.share : my.payout;
+    mine = `<div class="mine"><div><span>${my.balance < 0n ? 'You owe (covered)' : my.balance > 0n ? "You're owed" : "You're even"}</span><b class="num">${fmt(my.balance < 0n ? -my.balance : my.balance)}</b></div><div><span>${t.settled ? (my.withdrawn ? 'You withdrew' : 'Ready to withdraw') : "You'd get back"}</span><b class="num">${fmt(back)}</b></div></div>`;
+  } else if (app.mode === 'live' && !app.live.account) mine = `<div class="mine"><div class="wide"><span>Wallet not connected</span><b>Connect to see your share</b></div></div>`;
+  else mine = `<div class="mine"><div class="wide"><span>${my ? "You're invited" : "You're not on this trip"}</span><b class="num">${my ? `Join with ${fmt(t.minDeposit)} ETH` : 'View only'}</b></div></div>`;
+  return `<section class="card" data-k="hero" data-sig="${t.pot}|${t.settled}|${t.minDeposit}">
+    <div class="cardtop"><button type="button" class="tripbtn" data-act="sheet" data-sheet="trips">${esc(t.name)} ${ICON.chev}</button><span class="status">${status}</span></div>
+    <div class="pot num">${fmt(t.pot)}<small>ETH</small></div>
+    <div class="potlabel">locked in the pot · ${t.joinedCount} of ${v.members.length} joined · minimum ${fmt(t.minDeposit)}</div>
+    ${mine}
+  </section>`;
+}
+function alerts(v) {
+  const t = v.trip, my = myInfo(v), out = [];
+  if (my && my.frozen && !t.settled) out.push(`<button type="button" class="alert" data-act="sheet" data-sheet="topup"><b>You're frozen out of new expenses.</b> The group raised the minimum to ${fmt(t.minDeposit)} ETH. Top up ${fmt(t.minDeposit - my.deposit)} ETH to be included again.</button>`);
+  if (my && !my.joined && !t.settled) out.push(`<button type="button" class="alert info" data-act="sheet" data-sheet="topup"><b>Join this trip.</b> Lock at least ${fmt(t.minDeposit)} ETH. Whatever you don't spend comes back.</button>`);
+  if (!t.settled && v.now >= v.settle.closeAt) out.push(`<div class="alert info"><b>Expenses are closed.</b> ${v.now < v.settle.forceAt ? `Disputes are still open. Any member can force settle in ${span(v.settle.forceAt - v.now)}.` : 'Any member can force settle now.'}</div>`);
+  return out.join('');
+}
+function quick(v) {
+  const t = v.trip, my = myInfo(v);
+  const b = (sheet, icon, label, primary) => `<button type="button" class="qa${primary ? ' primary' : ''}" data-act="sheet" data-sheet="${sheet}"><i>${icon}</i>${label}</button>`;
+  return `<nav class="quick" aria-label="Quick actions">${t.settled ? b('settle', ICON.down, 'Withdraw', true) : b('add', ICON.plus, 'Add', true)}${b('topup', ICON.up, my && my.joined ? 'Top up' : 'Join')}${b('settle', ICON.lock, 'Settle')}${b('more', ICON.dots, 'More')}</nav>`;
+}
+function people(v) {
+  const t = v.trip, mine = me();
+  return `<section class="sec"><h2>Balances <small>bar: deposit used</small></h2><div class="rows">` + v.members.map((m) => {
+    const you = m.addr === mine ? ' <small>(you)</small>' : '';
+    if (!m.joined) return `<button type="button" class="person dim" data-act="person" data-addr="${m.addr}" data-k="p${m.addr}" data-sig="0">${avatar(m.addr)}<span><span class="pname">${esc(nameOf(m.addr))}${you}</span><span class="psub">invited · no deposit yet</span></span><span class="pamt">—</span></button>`;
+    const tags = [m.addr === t.organizer && ['organizer', ''], m.frozen && !t.settled && ['frozen', ' bad'], m.voted && !t.settled && ['voted', ''], m.withdrawn && ['withdrawn', '']].filter(Boolean).map(([x, c]) => `<span class="chip${c}">${x}</span>`).join('');
+    const sub = m.balance < 0n ? `<span class="owes">owes ${fmt(-m.balance)}</span>` : m.balance > 0n ? `is owed ${fmt(m.balance)}` : 'even';
+    const back = m.withdrawn ? m.deposit + m.paid - m.share : m.payout;
+    const pct = m.deposit > 0n ? Number((m.share * 1000n) / m.deposit) / 10 : 0;
+    return `<button type="button" class="person" data-act="person" data-addr="${m.addr}" data-k="p${m.addr}" data-sig="${m.deposit}|${m.share}|${m.paid}|${m.withdrawn}|${m.frozen}">
+      ${avatar(m.addr)}<span><span class="pname">${esc(nameOf(m.addr))}${you} ${tags}</span><span class="psub num">${sub}</span></span>
+      <span class="pamt num">${fmt(back)}<small>${t.settled ? (m.withdrawn ? 'withdrawn' : 'to withdraw') : 'gets back'}</small></span>
+      <span class="bar"><i style="width:${Math.min(100, pct)}%"></i></span></button>`;
+  }).join('') + '</div></section>';
+}
+function feed(v) {
+  const items = [];
+  let k = 0;
+  for (const tx of v.txs || []) {
+    const when = tx.hash ? `block ${tx.block}` : ago(v.now - tx.time);
+    tx.events.forEach((e, i) => {
+      const order = { o: tx.time || tx.block || 0, s: (tx.seq || ++k) * 100 + i };
+      if (e.name === 'ExpenseAdded') { const x = v.expenses[Number(e.args.expenseId) - 1]; if (x) items.push({ ...order, html: expenseRow(x, when) }); }
+      else { const d = describe(e, v); if (d) items.push({ ...order, html: `<div class="tx ev"><span class="dot">${d[1]}</span><span><span class="t">${d[0]}</span><span class="s">${when}</span></span><span class="a">${d[2] ? `<b class="num">${d[2]}</b>` : ''}</span></div>` }); }
+    });
+  }
+  for (const b of app.mode === 'demo' ? app.blocked.filter((x) => x.tripId === v.tripId) : []) items.push({ o: b.time, s: b.seq * 100, html: `<div class="tx ev bad"><span class="dot">!</span><span><span class="t">Blocked: ${esc(youOr(b.from))} tried to ${VERB[b.fn] || b.fn}</span><span class="s">${esc(why(b.err))}</span></span><span class="a"><small>${esc(b.err.errName || '')}</small></span></div>` });
+  items.sort((a, b) => b.o - a.o || b.s - a.s);
+  return `<section class="sec feedwrap"><h2>Activity <small>${app.mode === 'demo' ? 'simulated' : 'from Sepolia'}</small></h2>${items.length ? `<div class="rows">${items.map((i) => i.html).join('')}</div>` : '<div class="empty">No activity yet.</div>'}${v.txs === null ? '<p class="small">History isn\'t available from this RPC. Balances are still exact.</p>' : ''}</section>`;
+}
+function expenseRow(x, when) {
+  const mine = me(), i = x.participants.indexOf(mine), myShare = i >= 0 ? x.shares[i] : 0n;
+  const side = mine === x.payer ? `you lent ${fmt(x.amount - myShare)}` : i >= 0 ? `your share ${fmt(myShare)}` : 'not involved';
+  const chip = !x.active ? `<span class="chip bad">${x.disputes >= x.needed ? 'Voided by the group' : 'Removed by payer'}</span>` : x.disputes ? `<span class="chip bad">Disputed ${x.disputes} of ${x.needed}</span>` : '';
+  return `<button type="button" class="tx ${x.active ? '' : 'void'}" data-act="expense" data-id="${x.id}" data-k="e${x.id}" data-sig="${x.active}|${x.disputes}">
+    ${avatar(x.payer)}<span><span class="t">${esc(youOr(x.payer))} paid for ${esc(x.memo || 'expense #' + x.id)}</span><span class="s">${x.isCustom ? 'exact amounts' : `split ${x.participants.length} ways`} · ${when}</span>${chip}</span>
+    <span class="a"><b class="num">${fmt(x.amount)}</b><small>${side}</small></span></button>`;
+}
+function describe(e, v) {   // [text, icon, amount]
+  const a = e.args, n = (x) => esc(youOr(x)), memo = (id) => { const x = v.expenses[Number(id) - 1]; return x ? '“' + esc(x.memo || 'expense #' + id) + '”' : '#' + id; };
+  switch (e.name) {
+    case 'TripCreated': return [`${n(a.organizer)} created the trip · budget ${fmt(BigInt(a.estimatedBudget))}, minimum ${fmt(BigInt(a.minDeposit))} each`, ICON.star];
+    case 'MemberJoined': return [`${n(a.member)} joined and locked a deposit`, ICON.lock, fmt(BigInt(a.deposit))];
+    case 'DepositAdded': return [`${n(a.member)} topped up`, ICON.arrowup, fmt(BigInt(a.amount))];
+    case 'MinDepositVoteCast': return [`${n(a.member)} voted to raise the minimum to ${fmt(BigInt(a.newMinDeposit))} (${a.supporters} of ${a.supportersNeeded})`, ICON.vote];
+    case 'MinDepositRaised': return [`Minimum deposit raised from ${fmt(BigInt(a.oldMinDeposit))} to ${fmt(BigInt(a.newMinDeposit))}`, ICON.up];
+    case 'ExpenseDisputed': return [`${n(a.member)} disputed ${memo(a.expenseId)} (${a.disputes} of ${a.disputesNeeded})`, '!'];
+    case 'ExpenseRemoved': { const x = v.expenses[Number(a.expenseId) - 1]; return [a.byDispute ? `The group voided ${memo(a.expenseId)}` : `${x ? n(x.payer) : 'The payer'} removed ${memo(a.expenseId)}`, '×']; }
+    case 'SettleVoteCast': return [`${n(a.member)} voted to settle (${a.votes} of ${a.votesNeeded})`, ICON.vote];
+    case 'TripSettled': return [a.byDeadline ? 'Trip force-settled after the deadline' : 'Majority reached: the trip is settled', ICON.check];
+    case 'Withdrawn': return [`${n(a.member)} withdrew`, ICON.arrowin, fmt(BigInt(a.amount))];
+  }
+  return null;
+}
+function cta(v) {
+  const wrap = (inner) => `<div class="cta">${inner}</div>`;
+  if (app.mode === 'live' && app.live.ready() && !app.live.account && !(!v && app.readError)) return wrap('<button type="button" class="btn big primary" data-act="connect">Connect MetaMask</button>');
+  if (app.mode === 'live' && (!app.live.ready() || (!v && app.readError))) return wrap('<button type="button" class="btn big primary" data-act="sheet" data-sheet="settings">Connect to the contract</button>');
+  if (!v || !v.trip) return wrap(`<button type="button" class="btn big primary" data-act="sheet" data-sheet="new">${ICON.plus} Create a trip</button>`);
+  const t = v.trip, my = myInfo(v);
+  if (t.settled) return my && my.joined && !my.withdrawn && my.payout > 0n ? wrap(`<button type="button" class="btn big primary" data-act="withdraw">${ICON.down} Withdraw ${fmt(my.payout)} ETH</button>`) : '';
+  if (!my) return '';
+  if (!my.joined) return wrap(`<button type="button" class="btn big primary" data-act="sheet" data-sheet="topup">Join with ${fmt(t.minDeposit)} ETH</button>`);
+  if (v.now >= v.settle.closeAt) return wrap(`<button type="button" class="btn big primary" data-act="sheet" data-sheet="settle">${ICON.lock} Settle the trip</button>`);
+  return wrap(`<button type="button" class="btn big primary" data-act="sheet" data-sheet="add">${ICON.plus} Add expense</button>`);
+}
+
+// ═════════ 7. Bottom sheets ═════════
+function openSheet(kind, data = {}) {
+  const v = app.v, my = myInfo(v);
+  if (kind === 'topup' && my && my.frozen && v.trip) F.topup = fmt(v.trip.minDeposit - my.deposit);
+  if (kind === 'add') for (const m of (v && v.members) || []) if (F.picks[m.addr] === undefined) F.picks[m.addr] = true;
+  if (kind === 'person') F.pname = app.names[data.addr] || '';
+  if (kind === 'settings') F.book = Object.entries(app.names).map(([a, n]) => `${n} ${a}`).join('\n');
+  app.sheet = { kind, ...data };
+  renderSheet(true);
+  if (kind === 'trips') loadTrips();
+  const first = $('layer').querySelector('input:not([type=checkbox]),select,textarea');
+  if (first && window.innerWidth > 860) first.focus();
+}
+async function loadTrips() {
+  app.trips = null; renderSheet(true);
+  const b = B(), out = [];
+  try { const n = Number((await b.call('tripCount', []))[0]); for (let i = 1; i <= n; i++) { const g = await b.call('getTrip', [i]); out.push({ id: i, name: g[0], settled: g[7], members: Number(g[3]) }); } } catch { /* shown as empty */ }
+  app.trips = out; renderSheet(true);
+}
+function renderSheet(force) {
+  const L = $('layer');
+  if (!app.sheet) { L.innerHTML = ''; app.sheetKey = ''; return; }
+  if (!force && L.contains(document.activeElement) && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;   // don't redraw under the cursor
+  const [title, body] = sheetBody(app.sheet), key = JSON.stringify(app.sheet);
+  const inner = `<div class="grab"></div><h3>${esc(title)}<button type="button" class="x" data-act="close" aria-label="Close">×</button></h3>${body}`;
+  const open = L.querySelector('.sheet');
+  if (open && app.sheetKey === key) {   // same sheet: swap its contents so it doesn't slide in again
+    if (open.dataset.html !== inner) { const top = open.scrollTop; open.innerHTML = inner; open.dataset.html = inner; open.scrollTop = top; open.setAttribute('aria-label', title); for (const el of open.querySelectorAll('.bigin input')) fitBig(el); }
+    return;
+  }
+  app.sheetKey = key;
+  L.innerHTML = `<div class="scrim" data-act="close"></div><section class="sheet" role="dialog" aria-modal="true" aria-label="${esc(title)}"><div class="grab"></div><h3>${esc(title)}<button type="button" class="x" data-act="close" aria-label="Close">×</button></h3>${body}</section>`;
+  L.querySelector('.sheet').dataset.html = inner;
+  placeOver(L.querySelector('.sheet'));
+  placeOver(L.querySelector('.scrim'));
+  for (const el of L.querySelectorAll('.bigin input')) fitBig(el);   // dim only the phone, so the demo controls stay usable
+}
+function fitBig(el) { const t = el.value || el.placeholder || '0', dots = (t.match(/\./g) || []).length; el.style.width = (t.length - dots * 0.6 + 0.2) + 'ch'; }
+function kv(k, val) { return `<div class="kv"><span>${k}</span><b class="num">${val}</b></div>`; }
+function sheetBody(sh) {
+  const v = app.v, t = v && v.trip, my = myInfo(v), name = esc(nameOf(me() || ''));
+  const need = (msg) => `<p class="hint">${msg}</p>`;
+  switch (sh.kind) {
+    case 'add': {
+      if (!t) return ['Add expense', need('No trip selected.')];
+      if (t.settled || v.now >= v.settle.closeAt) return ['Add expense', need(t.settled ? 'This trip is settled.' : 'The expense window has closed. You can still dispute, vote and settle.')];
+      if (!my || !my.joined) return ['Add expense', need(`${name || 'You'} need${me() ? 's' : ''} to join the trip first.`)];
+      const joined = v.members.filter((m) => m.joined);
+      return ['Add expense', `${F.split === 'equal' ? `<label class="bigin" for="amount"><input id="amount" data-f="amount" value="${esc(F.amount)}" inputmode="decimal" autocomplete="off" aria-label="Total paid in ETH"><span>ETH</span></label>` : `<div class="bigin"><b id="total" class="num">${esc(exactTotal())}</b><span>ETH</span></div>`}
+        <input id="memo" class="field" data-f="memo" value="${esc(F.memo)}" placeholder="What was it for?" maxlength="80" aria-label="What was it for">
+        <div class="seg" role="group" aria-label="Split"><button type="button" data-act="split" data-split="equal" aria-pressed="${F.split === 'equal'}">Split equally</button><button type="button" data-act="split" data-split="exact" aria-pressed="${F.split === 'exact'}">Exact amounts</button></div>
+        <div class="picks">${joined.map((m) => `<label class="pick"><input type="checkbox" data-f="pick" data-addr="${m.addr}" ${F.picks[m.addr] !== false ? 'checked' : ''}>${avatar(m.addr, true)}<span><b>${esc(nameOf(m.addr))}${m.addr === me() ? ' (you)' : ''}</b><small class="num">${fmt(m.room)} left in deposit${m.frozen ? ' · frozen' : ''}</small></span>${F.split === 'exact' ? `<input class="amt" data-f="exact" data-addr="${m.addr}" value="${esc(F.exact[m.addr] || '')}" placeholder="0.000" inputmode="decimal" aria-label="Amount for ${esc(nameOf(m.addr))}">` : ''}</label>`).join('')}</div>
+        <p class="hint" id="preview">${esc(previewText())}</p>
+        <button type="button" class="btn big primary" data-act="add-submit">Add expense as ${name}</button>
+        <p class="small">Log first, buy second: if anyone's deposit can't cover their share, the contract refuses and nothing is charged.</p>`];
+    }
+    case 'topup': {
+      if (!t) return ['Top up', need('No trip selected.')];
+      if (!my) return ['Join', `${need(`${name} isn't on this trip's member list, so the contract won't take a deposit.`)}<button type="button" class="btn big" data-act="join-submit">Try to join anyway</button>`];
+      if (!my.joined) return [`Join ${t.name}`, `<label class="bigin" for="join"><input id="join" data-f="join" value="${esc(F.join || fmt(t.minDeposit))}" inputmode="decimal" aria-label="Deposit in ETH"><span>ETH</span></label>${kv('Minimum deposit', fmt(t.minDeposit) + ' ETH')}<p class="hint">Your deposit is the most anyone can ever charge you. Whatever isn't used comes back when the trip settles.</p><button type="button" class="btn big primary" data-act="join-submit">Join and lock deposit</button>`];
+      return ['Top up', `${my.frozen ? `<p class="alert" style="width:100%;margin:0 0 10px">You're frozen: top up at least ${fmt(t.minDeposit - my.deposit)} ETH to be included in new expenses.</p>` : ''}<label class="bigin" for="topup"><input id="topup" data-f="topup" value="${esc(F.topup)}" inputmode="decimal" aria-label="Top up in ETH"><span>ETH</span></label>
+        ${kv('Your deposit', fmt(my.deposit) + ' ETH')}${kv('Your share so far', fmt(my.share) + ' ETH')}${kv('Left in your deposit', fmt(my.room) + ' ETH')}${kv('Group minimum', fmt(t.minDeposit) + ' ETH')}
+        <div class="stack"><button type="button" class="btn big primary" data-act="topup-submit" ${t.settled ? 'disabled' : ''}>Top up</button></div>`];
+    }
+    case 'settle': {
+      if (!t) return ['Settle', need('No trip selected.')];
+      if (t.settled) return ['Withdraw', my && my.joined ? `<div class="bigin"><b class="num">${fmt(my.withdrawn ? my.deposit + my.paid - my.share : my.payout)}</b><span>ETH</span></div>${kv('Deposit', fmt(my.deposit))}${kv('Paid for the group', '+ ' + fmt(my.paid))}${kv('Your share of costs', '− ' + fmt(my.share))}<div class="stack"><button type="button" class="btn big primary" data-act="withdraw" ${my.withdrawn || my.payout === 0n ? 'disabled' : ''}>${my.withdrawn ? 'Already withdrawn' : my.payout === 0n ? 'Nothing to withdraw' : 'Withdraw'}</button></div>` : need('The trip is settled.')];
+      const s = v.settle, canForce = v.now >= s.forceAt;
+      return ['Settle the trip', `${kv('Votes on the current ledger', `${s.votes} of ${s.needed}`)}<div class="meter"><i style="width:${Math.min(100, (100 * s.votes) / s.needed)}%"></i></div>
+        <p class="hint">A majority closes the trip and opens withdrawals. Adding or removing an expense resets the votes, so nobody can sneak one in before the last vote.</p>
+        <button type="button" class="btn big primary" data-act="vote" ${my && my.voted ? 'disabled' : ''}>${my && my.voted ? 'You voted on this ledger' : 'Vote to settle'}</button>
+        ${kv('Force settle', canForce ? 'available now' : 'in ' + span(s.forceAt - v.now))}
+        <div class="stack"><button type="button" class="btn big" data-act="force">Force settle</button></div>`];
+    }
+    case 'more': return ['More', `<button type="button" class="rowbtn" data-act="sheet" data-sheet="raise"><b>Raise the minimum deposit</b><small>Group vote, for trips running over budget</small></button><button type="button" class="rowbtn" data-act="sheet" data-sheet="trips"><b>Switch trip</b><small>${v ? v.tripCount : 0} trip(s) on this contract</small></button><button type="button" class="rowbtn" data-act="sheet" data-sheet="new"><b>New trip</b><small>Pick friends and an estimated budget</small></button><button type="button" class="rowbtn" data-act="sheet" data-sheet="settings"><b>Settings</b><small>Demo or Live on Sepolia, wallet, names</small></button>`];
+    case 'raise': {
+      if (!t) return ['Raise the minimum', need('No trip selected.')];
+      const votes = Object.entries(v.minVotes || {}).filter(([, x]) => x > t.minDeposit);
+      return ['Raise the minimum', `${kv('Current minimum', fmt(t.minDeposit) + ' ETH')}${kv('Needed to agree', `${Math.floor(t.joinedCount / 2) + 1} of ${t.joinedCount} joined`)}
+        ${votes.length ? `<ul class="list">${votes.map(([a, x]) => `<li>${avatar(a, true)}<span>${esc(youOr(a))} agree${low(a) === me() ? '' : 's'} up to</span><b class="num">${fmt(x)}</b></li>`).join('')}</ul>` : '<p class="hint">No raise votes yet.</p>'}
+        <label class="bigin" for="raise"><input id="raise" data-f="raise" value="${esc(F.raise)}" placeholder="${esc(fmt(t.minDeposit))}" inputmode="decimal" aria-label="New minimum in ETH"><span>ETH</span></label>
+        <button type="button" class="btn big primary" data-act="raise-submit">Vote to raise</button>
+        <p class="small">The minimum becomes the highest amount a majority agrees to; a vote for more also counts toward less. Anyone below it is frozen out of new expenses until they top up. Nothing already charged changes.</p>`];
+    }
+    case 'expense': {
+      const x = v && v.expenses[sh.id - 1];
+      if (!x) return ['Expense', need('Not found.')];
+      const open = !t.settled, mine = me(), charged = x.participants.includes(mine) && mine !== x.payer;
+      const canDispute = open && x.active && charged && !x.disputers.includes(mine), canRemove = open && x.active && mine === x.payer;
+      return [x.memo || 'Expense #' + x.id, `<div class="bigin"><b class="num">${fmt(x.amount)}</b><span>ETH</span></div>
+        <p class="hint center">${esc(youOr(x.payer))} paid · ${x.isCustom ? 'exact amounts' : `split ${x.participants.length} ways`} · expense #${x.id}${x.hash ? ` · <a href="https://sepolia.etherscan.io/tx/${esc(x.hash)}" target="_blank" rel="noopener">Etherscan</a>` : ''}</p>
+        ${x.active ? '' : `<p class="alert" style="width:100%;margin:0 0 8px">${x.disputes >= x.needed ? 'Voided by the group: every charge was reversed.' : 'Removed by the payer: every charge was reversed.'}</p>`}
+        <ul class="list">${x.participants.map((p, i) => `<li>${avatar(p, true)}<span>${esc(youOr(p))}</span><b class="num">${fmt(x.shares[i])}</b></li>`).join('')}</ul>
+        <p class="hint"><span class="dots">${Array.from({ length: x.needed }, (_, i) => `<i class="${i < x.disputes ? 'on' : ''}"></i>`).join('')}</span> ${x.disputes} of ${x.needed} disputes needed to void${x.disputers.length ? ' · ' + x.disputers.map((d) => esc(youOr(d))).join(', ') : ''}</p>
+        <div class="stack">${canDispute ? `<button type="button" class="btn big warn" data-act="dispute" data-id="${x.id}">Dispute this charge</button>` : ''}${canRemove ? `<button type="button" class="btn big" data-act="remove" data-id="${x.id}">Remove my expense</button>` : ''}</div>`];
+    }
+    case 'person': {
+      const m = v && v.members.find((x) => x.addr === sh.addr);
+      if (!m) return ['Member', need('Not found.')];
+      return [nameOf(m.addr) + (m.addr === me() ? ' (you)' : ''), `<p class="hint center"><code>${esc(m.addr)}</code></p>${app.mode === 'live' ? `<div class="row" style="margin-bottom:8px"><input id="pname" class="field" data-f="pname" value="${esc(app.names[m.addr] || '')}" placeholder="Give them a name, e.g. Ronald" aria-label="Name in this app" style="flex:1 1 10em"><button type="button" class="btn" data-act="save-name" data-addr="${m.addr}">Save</button></div>` : ''}${m.joined ? kv('Deposit locked', fmt(m.deposit) + ' ETH') + kv('Paid for the group', fmt(m.paid) + ' ETH') + kv('Share of costs', fmt(m.share) + ' ETH') + kv('Balance', fmt(m.balance, true) + ' ETH') + kv('Left in deposit', fmt(m.room) + ' ETH') + kv(t.settled ? (m.withdrawn ? 'Withdrew' : 'Can withdraw') : 'Would get back', fmt(m.withdrawn ? m.deposit + m.paid - m.share : m.payout) + ' ETH') + kv('Status', [m.frozen && !t.settled ? 'frozen (below minimum)' : '', m.voted && !t.settled ? 'voted to settle' : '', m.withdrawn ? 'withdrawn' : ''].filter(Boolean).join(', ') || 'active') : need('Invited, but hasn\'t deposited yet, so nothing can be charged to them.')}`];
+    }
+    case 'trips': return ['Trips', `${app.trips === null ? need('Loading…') : app.trips.length ? app.trips.map((x) => `<button type="button" class="rowbtn" data-act="pick-trip" data-id="${x.id}" aria-current="${x.id === app.tripId}"><b>${esc(x.name)}</b><small>Trip ${x.id} · ${x.members} people · ${x.settled ? 'settled' : 'open'}</small></button>`).join('') : need('No trips yet.')}<div class="stack"><button type="button" class="btn big primary" data-act="sheet" data-sheet="new">${ICON.plus} New trip</button></div>`];
+    case 'new': {
+      const people = peopleInNewTrip();
+      return ['New trip', `<label class="lbl" for="tname">Trip name</label><input id="tname" class="field" data-f="tname" value="${esc(F.tname)}" maxlength="60">
+        <label class="lbl">Invite</label>${app.mode === 'demo' ? `<div class="picks">${PEOPLE.filter((p) => p.addr !== me()).map((p) => `<label class="pick"><input type="checkbox" data-f="invite" data-addr="${p.addr}" ${invited(p) ? 'checked' : ''}>${avatar(p.addr, true)}<span><b>${p.name}</b></span></label>`).join('')}</div>` : `${knownPeople().length ? `<div class="picks">${knownPeople().map((a) => `<label class="pick"><input type="checkbox" data-f="invite" data-addr="${a}" ${F.invite[a] !== false ? 'checked' : ''}>${avatar(a, true)}<span><b>${esc(nameOf(a))}</b><small>${esc(short(a))}</small></span></label>`).join('')}</div><label class="lbl" for="invites">Anyone else</label>` : ''}<textarea id="invites" class="field" data-f="inviteText" placeholder="One wallet address per line">${esc(F.inviteText)}</textarea>`}
+        <div class="two"><div><label class="lbl" for="budget">Estimated budget (ETH)</label><input id="budget" class="field" data-f="budget" value="${esc(F.budget)}" inputmode="decimal"></div><div><label class="lbl" for="dur">Expenses close after</label><select id="dur" class="field" data-f="dur">${[['600', '10 minutes'], ['3600', '1 hour'], ['86400', '1 day'], ['259200', '3 days'], ['604800', '1 week']].map(([s, l]) => `<option value="${s}" ${F.dur === s ? 'selected' : ''}>${l}</option>`).join('')}</select></div></div>
+        ${kv('Minimum deposit each', `<span id="minprev">${esc(minPreview())}</span> ETH`)}<p class="small" id="minexp">budget ÷ ${people} people × 1.2, rounded up. The contract sets this; nobody can skip the 20% buffer.</p>
+        <label class="lbl" for="deposit">Your deposit (ETH)</label><input id="deposit" class="field" data-f="deposit" value="${esc(F.deposit)}" placeholder="${esc(minPreview())}" inputmode="decimal">
+        <div class="stack"><button type="button" class="btn big primary" data-act="create">Create trip and lock deposit</button></div>`];
+    }
+    case 'settings': {
+      const L = app.live, demo = app.mode === 'demo';
+      return ['Settings', `<div class="seg" role="group" aria-label="Mode"><button type="button" data-act="mode" data-mode="demo" aria-pressed="${demo}">Demo</button><button type="button" data-act="mode" data-mode="live" aria-pressed="${!demo}">Live on Sepolia</button></div>
+        ${demo ? `<p class="hint">Demo runs the contract's rules in this browser with sample wallets and no real ETH. Switch who you are:</p><div class="actors">${actorList()}</div>`
+        : `${L.eth ? '' : `<p class="alert" style="width:100%;margin:0 0 8px">MetaMask isn't available in this window. Serve the page (<code>python3 -m http.server 8000</code> in the repo folder, then <code>localhost:8000/demo/webapp/</code>) or use a GitHub Pages link.</p>`}
+          <label class="lbl" for="caddr">SplitLock contract address</label><div class="row"><input id="caddr" class="field" data-f="caddr" value="${esc(F.caddr)}" placeholder="0x…" autocomplete="off" spellcheck="false" style="flex:1 1 12em"><button type="button" class="btn" data-act="save-addr">Use</button></div>
+          ${kv('Wallet', L.account ? esc(short(L.account)) : 'not connected')}${kv('Network', L.chain ? (L.chain === SEPOLIA ? 'Sepolia' : 'wrong network') : '—')}${kv('Contract', L.addr ? esc(short(L.addr)) : 'not set')}
+          <div class="stack">${L.eth && !L.account ? '<button type="button" class="btn big primary" data-act="connect">Connect MetaMask</button>' : ''}${L.eth && L.account && L.chain !== SEPOLIA ? '<button type="button" class="btn big primary" data-act="switch">Switch MetaMask to Sepolia</button>' : ''}</div>
+          <label class="lbl" for="book">Names</label><textarea id="book" class="field" data-f="book" spellcheck="false" placeholder="Paste from the class sheet, one person per line:&#10;Heather 0x…&#10;Ronald 0x…">${esc(F.book)}</textarea>
+          <div class="row" style="margin-top:8px"><button type="button" class="btn" data-act="save-book">Save names</button></div>
+          <p class="small">Name and address in either order, one person per line. Names stay in this browser; the contract only knows addresses.</p>
+          ${L.addr ? `<label class="lbl" for="tlink">Link for teammates</label><div class="row"><input id="tlink" class="field" readonly value="${esc(teammateLink())}" style="flex:1 1 12em"><button type="button" class="btn" data-act="copy-link">Copy</button></div><p class="small">Opens the app in Live mode with this contract and these names already set.${location.protocol === 'file:' || /^(localhost|127\.|\[::1\])/.test(location.hostname) ? ' This copy of the app runs on your computer only, so share the link from the hosted page (GitHub Pages) instead.' : ''}</p>` : ''}`}`];
+    }
+  }
+  return ['', ''];
+}
+const invited = (p) => (F.invite[p.addr] === undefined ? !p.outsider : F.invite[p.addr]);
+const knownPeople = () => Object.keys(app.names).filter((a) => a !== me());
+function liveInvites() {
+  const out = knownPeople().filter((a) => F.invite[a] !== false);
+  for (const x of F.inviteText.split(/[\s,]+/).filter(Boolean)) { const a = low(x); if (/^0x[0-9a-f]{40}$/.test(a) && a !== me() && !out.includes(a)) out.push(a); }
+  return out;
+}
+function peopleInNewTrip() {
+  if (app.mode === 'demo') return 1 + PEOPLE.filter((p) => p.addr !== me() && invited(p)).length;
+  return 1 + liveInvites().length;
+}
+function minPreview() { try { return fmt(minDepositFor(E(F.budget), peopleInNewTrip())); } catch { return '—'; } }
+function exactTotal() { let sum = 0n; try { for (const m of (app.v ? app.v.members : [])) if (m.joined && F.picks[m.addr] !== false) sum += E(F.exact[m.addr] || '0'); return fmt(sum); } catch { return '—'; } }
+function previewText() {
+  const v = app.v;
+  if (!v || !v.trip) return '';
+  const picked = v.members.filter((m) => m.joined && F.picks[m.addr] !== false);
+  if (F.split === 'exact') return picked.length ? `${picked.length} people, each charged exactly what's entered` : 'Pick at least one person';
+  try { const amt = E(F.amount); return picked.length ? `Each of ${picked.length} pays ${fmt(amt / BigInt(picked.length))} ETH` : 'Pick at least one person'; } catch { return 'Enter an amount like 0.004'; }
+}
+
+// ═════════ 8. Demo controls (outside the phone) and the walkthroughs ═════════
+const TOURS = {
+  main: [
+    { t: 'Heather starts the trip', d: 'She creates “Spring Break Savannah” with a 0.01 ETH budget. The contract sets the minimum deposit to 0.01 ÷ 4 × 1.2 = 0.003, and Heather locks 0.004.', run: async (o) => perform(H, 'createTrip', ['Spring Break Savannah', [R, C, M], E('0.01'), 86400n], E('0.004'), o) },
+    { t: 'Everyone else joins', d: 'Ronald, Cole and Michael each lock 0.004 ETH. The pot holds 0.016, and only the contract\'s rules can release it.', run: async (o) => { for (const a of [R, C, M]) { app.actor = a; await perform(a, 'joinTrip', [app.tripId], E('0.004'), o); } } },
+    { t: 'Heather pays for the Airbnb', d: '0.004 ETH split equally four ways. Heather is owed 0.003; everyone else is down 0.001.', run: async (o) => perform(H, 'addExpense', [app.tripId, E('0.004'), [H, R, C, M], 'Airbnb 2 nights'], 0n, o) },
+    { t: 'Ronald pays for dinner, exact amounts', d: 'Ronald had the steak (0.0015), Cole had a salad (0.0005) and Michael paid 0.001 for his.', run: async (o) => perform(R, 'addExpenseCustom', [app.tripId, [R, C, M], [E('0.0015'), E('0.0005'), E('0.001')], 'Dinner'], 0n, o) },
+    { t: 'Cole logs concert tickets that never happened', d: '0.0045 ETH charged to the other three. Cole\'s balance jumps to +0.003, for now.', run: async (o) => perform(C, 'addExpense', [app.tripId, E('0.0045'), [H, R, M], 'Concert tickets'], 0n, o) },
+    { t: 'Heather disputes the concert tickets', d: 'A strict majority of the people charged has to object: 2 of 3 here. One down.', run: async (o) => perform(H, 'disputeExpense', [app.tripId, 3], 0n, o) },
+    { t: 'Michael disputes too, and the charge is voided', d: 'That\'s the majority, so the contract reverses every charge from the fake expense automatically.', run: async (o) => perform(M, 'disputeExpense', [app.tripId, 3], 0n, o) },
+    { t: 'Heather logs the rental car before booking it', d: 'Log first, buy second. 0.008 split four ways would push Ronald past his 0.004 deposit, so the contract refuses before Heather spends anything and says exactly how much Ronald needs to add.', run: async (o) => perform(H, 'addExpense', [app.tripId, E('0.008'), [H, R, C, M], 'Rental car'], 0n, o) },
+    { t: 'Ronald tops up 0.001 ETH', d: 'His deposit now covers his share of the car.', run: async (o) => perform(R, 'topUp', [app.tripId], E('0.001'), o) },
+    { t: 'Heather logs the rental car again, then books it', d: 'Everyone is covered now, so it goes through. Nobody can ever owe more than they locked in.', run: async (o) => perform(H, 'addExpense', [app.tripId, E('0.008'), [H, R, C, M], 'Rental car'], 0n, o) },
+    { t: 'Heather, Ronald and Cole vote to settle', d: 'The third vote is a majority, so the trip closes and the ledger freezes.', run: async (o) => { for (const a of [H, R, C]) { app.actor = a; await perform(a, 'voteToSettle', [app.tripId], 0n, o); } } },
+    { t: 'Everyone withdraws', d: 'Heather gets 0.013 back: deposit + what she paid − her share. Michael\'s deposit exactly covered his share, so he has nothing to collect. Payouts add up to the 0.017 that went in.', run: async (o) => { for (const a of [H, R, C]) { app.actor = a; await perform(a, 'withdraw', [app.tripId], 0n, o); } app.actor = H; } },
+  ],
+  bonus: [
+    { t: 'Heather starts “Top-up vote”', d: 'Budget 0.01 ETH for four people, so the minimum is 0.003. Heather, Ronald and Cole each lock 0.003. Michael hasn\'t joined yet.', run: async (o) => { await perform(H, 'createTrip', ['Top-up vote', [R, C, M], E('0.01'), 86400n], E('0.003'), o); for (const a of [R, C]) { app.actor = a; await perform(a, 'joinTrip', [app.tripId], E('0.003'), o); } app.actor = H; } },
+    { t: 'Heather pays for groceries', d: '0.003 split between Heather, Ronald and Cole: 0.001 each.', run: async (o) => perform(H, 'addExpense', [app.tripId, E('0.003'), [H, R, C], 'Groceries'], 0n, o) },
+    { t: 'Heather votes to raise the minimum to 0.006', d: 'The trip is running over budget. One vote isn\'t enough: 2 of the 3 joined members have to agree.', run: async (o) => perform(H, 'voteRaiseMinDeposit', [app.tripId, E('0.006')], 0n, o) },
+    { t: 'Ronald votes for 0.005, and the minimum rises', d: 'Heather\'s vote for 0.006 also counts toward 0.005, so a majority agrees and the minimum becomes 0.005. Everyone who locked only 0.003 is now frozen out of new expenses.', run: async (o) => perform(R, 'voteRaiseMinDeposit', [app.tripId, E('0.005')], 0n, o) },
+    { t: 'Michael joins at the new minimum', d: 'Late joiners need the new amount, so Michael locks 0.005.', run: async (o) => perform(M, 'joinTrip', [app.tripId], E('0.005'), o) },
+    { t: 'Heather and Ronald top up; Cole refuses', d: 'Each adds 0.002 and is unfrozen right away. Cole doesn\'t, and nothing is taken from him.', run: async (o) => { for (const a of [H, R]) { app.actor = a; await perform(a, 'topUp', [app.tripId], E('0.002'), o); } app.actor = H; } },
+    { t: 'Heather tries a boat tour for all four', d: 'Blocked: Cole is frozen, so the contract refuses the whole expense and says Cole would need 0.002 more.', run: async (o) => perform(H, 'addExpense', [app.tripId, E('0.004'), [H, R, C, M], 'Boat tour'], 0n, o) },
+    { t: 'She books it for the three who are covered', d: 'Log first, buy second: 0.003 split between Heather, Ronald and Michael goes through.', run: async (o) => perform(H, 'addExpense', [app.tripId, E('0.003'), [H, R, M], 'Boat tour'], 0n, o) },
+    { t: 'Three votes settle the trip', d: 'Heather, Ronald and Cole vote. Being frozen doesn\'t stop Cole from voting.', run: async (o) => { for (const a of [H, R, C]) { app.actor = a; await perform(a, 'voteToSettle', [app.tripId], 0n, o); } } },
+    { t: 'Everyone withdraws', d: 'Heather gets 0.009, Ronald 0.003 and Michael 0.004. Cole gets 0.002: his 0.003 deposit minus his 0.001 groceries share. Refusing to top up cost him nothing.', run: async (o) => { for (const a of [H, R, C, M]) { app.actor = a; await perform(a, 'withdraw', [app.tripId], 0n, o); } app.actor = H; } },
+  ],
+};
+const INTRO = {
+  main: ['Four friends, one trip', 'Spring break in Savannah: a fake expense, a deposit that runs short, and a settlement nobody can dodge.'],
+  bonus: ['The top-up vote', 'What happens when a trip runs over budget and someone refuses to put in more.'],
+};
+async function tourStep() {
+  const list = TOURS[app.story];
+  if (app.busy || app.tour >= list.length) return;
+  const step = list[app.tour];
+  app.tour += 1;
+  app.sheet = null;
+  await step.run({});
+  render();
+}
+async function tourRestart(story, upTo = 0) {
+  app.story = story; app.demo = new DemoBackend(); app.blocked = []; app.tripId = 0; app.tour = 0; app.actor = H; app.sheet = null;
+  for (let i = 0; i < upTo; i++) { await TOURS[story][i].run({ quiet: true }); app.tour += 1; }
+  app.actor = H; app.prevSigs = null;
+  await refresh();
+}
+function actorList() {
+  return PEOPLE.map((p) => `<button type="button" class="actor" data-act="actor" data-addr="${p.addr}" aria-pressed="${p.addr === app.actor}">${avatar(p.addr, true)}<span><b>${p.name}</b>${p.outsider ? ' <small>not invited</small>' : ''}<small class="num">${fmt(app.demo.sim.wallet(p.addr))} ETH in wallet</small></span></button>`).join('');
+}
+function renderPresenter() {
+  const el = $('presenter');
+  $('stage').classList.toggle('live', app.mode === 'live');
+  if (app.mode !== 'demo') { el.innerHTML = ''; return; }
+  const list = TOURS[app.story], n = app.tour, done = list[n - 1], next = list[n];
+  if (app.moreOpen === null) app.moreOpen = window.innerWidth > 860;
+  el.innerHTML = `<div class="ptop"><b>Demo controls</b><small>not part of the app</small></div>
+    <div class="seg" role="group" aria-label="Story">${[['main', 'Main story'], ['bonus', 'Top-up vote']].map(([k, l]) => `<button type="button" data-act="story" data-story="${k}" aria-pressed="${app.story === k}">${l}</button>`).join('')}</div>
+    <div class="meter"><i style="width:${(100 * n) / list.length}%"></i></div><small class="num">${n} of ${list.length} steps</small>
+    <h3>${esc(done ? done.t : INTRO[app.story][0])}</h3><p>${esc(done ? done.d : INTRO[app.story][1])}</p>
+    <div class="next">${next ? `<small>Up next</small><b>${esc(next.t)}</b>` : '<b>That\'s the whole story.</b>'}</div>
+    <div class="row">${next ? '<button type="button" class="btn honey" data-act="tour-next">Next step</button>' : ''}<button type="button" class="btn" data-act="tour-restart">Restart</button></div>
+    <details ${app.moreOpen ? 'open' : ''} id="moredemo"><summary>Act as someone else, or skip ahead</summary><div class="actors">${actorList()}</div><button type="button" class="btn" data-act="jump">Jump to the next deadline</button></details>
+    <p class="small">Demo runs the rules of <code>contracts/SplitLock.sol</code> in this browser, with no real ETH. Live mode (Settings in the app) uses the deployed contract on Sepolia.</p>`;
+}
+function flashChanges() {
+  const els = [...document.querySelectorAll('[data-k][data-sig]')];
+  if (app.prevSigs) for (const el of els) {
+    const old = app.prevSigs[el.dataset.k];
+    if (old !== undefined && old !== el.dataset.sig) { el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); }
+  }
+  app.prevSigs = Object.fromEntries(els.map((el) => [el.dataset.k, el.dataset.sig]));
+}
+
+// ═════════ 9. Events (one listener each, bound once) ═════════
+document.addEventListener('input', (ev) => {
+  const el = ev.target, f = el.dataset && el.dataset.f;
+  if (!f) return;
+  if (f === 'pick') F.picks[el.dataset.addr] = el.checked;
+  else if (f === 'invite') F.invite[el.dataset.addr] = el.checked;
+  else if (f === 'exact') F.exact[el.dataset.addr] = el.value;
+  else F[f] = el.value;
+  if (el.closest('.bigin')) fitBig(el);
+  const p = $('preview'), tot = $('total'), mp = $('minprev'), mx = $('minexp'), dep = $('deposit');
+  if (p) p.textContent = previewText();
+  if (tot) tot.textContent = exactTotal();
+  if (mp) { mp.textContent = minPreview(); if (mx) mx.textContent = `budget ÷ ${peopleInNewTrip()} people × 1.2, rounded up. The contract sets this; nobody can skip the 20% buffer.`; if (dep) dep.placeholder = minPreview(); }
+});
+document.addEventListener('toggle', (ev) => { if (ev.target.id === 'moredemo') app.moreOpen = ev.target.open; }, true);
+document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && app.sheet) { app.sheet = null; renderSheet(true); } });
+const reposition = () => { for (const el of $('layer').querySelectorAll('.sheet,.scrim')) placeOver(el); placeOver($('toasts')); };
+window.addEventListener('resize', reposition);
+window.addEventListener('scroll', reposition, { passive: true });
+document.addEventListener('click', async (ev) => {
+  const b = ev.target.closest('[data-act]');
+  if (!b || b.disabled) return;
+  const act = b.dataset.act, v = app.v, id = app.tripId, mine = me();
+  const amount = (s) => { try { return E(s); } catch (e) { toast('bad', 'Check the amount', e.message); return null; } };
+  switch (act) {
+    case 'sheet': openSheet(b.dataset.sheet); break;
+    case 'close': app.sheet = null; renderSheet(true); break;
+    case 'person': openSheet('person', { addr: b.dataset.addr }); break;
+    case 'expense': openSheet('expense', { id: Number(b.dataset.id) }); break;
+    case 'split': F.split = b.dataset.split; renderSheet(true); break;
+    case 'add-submit': {
+      const picked = v.members.filter((m) => m.joined && F.picks[m.addr] !== false).map((m) => m.addr), memo = F.memo.trim() || 'Expense';
+      if (F.split === 'equal') { const a = amount(F.amount); if (a !== null) await perform(mine, 'addExpense', [id, a, picked, memo]); }
+      else { const sh = picked.map((p) => amount(F.exact[p] || '0')); if (!sh.includes(null)) await perform(mine, 'addExpenseCustom', [id, picked, sh, memo]); }
+      break;
+    }
+    case 'join-submit': { const a = amount(F.join || fmt(v.trip.minDeposit)); if (a !== null) await perform(mine, 'joinTrip', [id], a); break; }
+    case 'topup-submit': { const a = amount(F.topup); if (a !== null) await perform(mine, 'topUp', [id], a); break; }
+    case 'raise-submit': { const a = amount(F.raise); if (a !== null) await perform(mine, 'voteRaiseMinDeposit', [id, a]); break; }
+    case 'vote': await perform(mine, 'voteToSettle', [id]); break;
+    case 'force': await perform(mine, 'forceSettle', [id]); break;
+    case 'withdraw': await perform(mine, 'withdraw', [id]); break;
+    case 'dispute': await perform(mine, 'disputeExpense', [id, Number(b.dataset.id)]); break;
+    case 'remove': await perform(mine, 'removeExpense', [id, Number(b.dataset.id)]); break;
+    case 'create': {
+      const budget = amount(F.budget); if (budget === null) break;
+      let inv;
+      if (app.mode === 'demo') inv = PEOPLE.filter((p) => p.addr !== mine && invited(p)).map((p) => p.addr);
+      else { const bad = F.inviteText.split(/[\s,]+/).filter(Boolean).find((a) => !/^0x[0-9a-fA-F]{40}$/.test(a)); if (bad) { toast('bad', 'Check the addresses', `${bad} isn't a wallet address.`); break; } inv = liveInvites(); }
+      let dep;
+      try { dep = F.deposit.trim() ? E(F.deposit) : minDepositFor(budget, inv.length + 1); } catch (e) { toast('bad', 'Check the deposit', e.message); break; }
+      await perform(mine, 'createTrip', [F.tname.trim() || 'Trip', inv, budget, BigInt(F.dur)], dep);
+      break;
+    }
+    case 'pick-trip': app.tripId = Number(b.dataset.id); app.sheet = null; app.prevSigs = null; await refresh(); break;
+    case 'actor': app.actor = b.dataset.addr; if (app.sheet && app.sheet.kind !== 'settings') app.sheet = null; render(); break;
+    case 'story': await tourRestart(b.dataset.story, 0); break;
+    case 'tour-next': await tourStep(); break;
+    case 'tour-restart': await tourRestart(app.story, 0); break;
+    case 'jump': {
+      if (!v || !v.trip) break;
+      const s = v.settle, now = v.now, target = now < s.closeAt ? s.closeAt : now < s.forceAt ? s.forceAt : now + 86400;
+      app.demo.sim.st.offset += target - now; toast('', 'Time skipped', `Demo clock moved forward ${span(target - now)}.`); await refresh(); break;
+    }
+    case 'mode': app.mode = b.dataset.mode; app.v = null; app.knownTrips = null; try { localStorage.setItem('splitlock.mode', app.mode); } catch { /* fine */ } if (app.mode === 'live') await connectLive(false); app.prevSigs = null; await refresh(); break;
+    case 'save-addr': {
+      const a = (F.caddr || '').trim();
+      if (!/^0x[0-9a-fA-F]{40}$/.test(a)) { toast('bad', 'Not an address', 'A contract address looks like 0x followed by 40 hex characters.'); break; }
+      app.live.addr = low(a); try { localStorage.setItem('splitlock.addr', a); } catch { /* fine */ }
+      app.tripId = 0; app.v = null; app.knownTrips = null; await refresh(); break;
+    }
+    case 'save-name': { const a = b.dataset.addr, n = (F.pname || '').trim().slice(0, 24); if (n) app.names[a] = n; else delete app.names[a]; try { localStorage.setItem('splitlock.names', JSON.stringify(app.names)); } catch { /* fine */ } app.lastSig = ''; render(); break; }
+    case 'save-book': {
+      const ADDR = /0x[0-9a-fA-F]{40}/, lines = (F.book || '').split('\n').map((x) => x.trim()).filter(Boolean);
+      const bad = lines.find((x) => !ADDR.test(x) || !x.replace(ADDR, '').replace(/[\s,;:|]+/g, ''));
+      if (bad) { toast('bad', 'Check the names', `Each line needs a name and an address: “${bad.slice(0, 48)}”`); break; }
+      const next = {};
+      for (const x of lines) { const a = x.match(ADDR)[0]; next[low(a)] = x.replace(a, ' ').replace(/[,;:|]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 24); }
+      app.names = next; try { localStorage.setItem('splitlock.names', JSON.stringify(app.names)); } catch { /* fine */ }
+      app.lastSig = ''; toast('', 'Names saved', `${lines.length} ${lines.length === 1 ? 'person' : 'people'}`); render(); break;
+    }
+    case 'copy-link': {
+      try { await navigator.clipboard.writeText(teammateLink()); toast('', 'Link copied', 'Paste it in the group chat.'); }
+      catch { const el = $('tlink'); if (el) { el.focus(); el.select(); } toast('', 'Copy the link', 'It is selected: press Cmd+C (Ctrl+C on Windows).'); }
+      break;
+    }
+    case 'connect': await connectLive(true); await refresh(); break;
+    case 'switch': try { await app.live.rpc('wallet_switchEthereumChain', [{ chainId: SEPOLIA }]); } catch (e) { toast('bad', 'Could not switch network', e.message || ''); } await connectLive(false); await refresh(); break;
+  }
+});
+
+// ═════════ 10. MetaMask wiring ═════════
+let wired = false;
+async function connectLive(ask) {
+  const L = app.live;
+  if (/^0x[0-9a-fA-F]{40}$/.test(F.caddr || '')) L.addr = low(F.caddr);
+  if (!L.eth) return;
+  try {
+    const accts = await L.rpc(ask ? 'eth_requestAccounts' : 'eth_accounts');
+    L.account = accts && accts[0] ? low(accts[0]) : '';
+    L.chain = low(await L.rpc('eth_chainId'));
+  } catch (e) { toast('bad', 'MetaMask', why(revertFrom(e))); }
+  if (!wired && L.eth.on) {
+    wired = true;
+    L.eth.on('accountsChanged', async (a) => { L.account = a && a[0] ? low(a[0]) : ''; if (app.mode === 'live') await refresh(); });
+    L.eth.on('chainChanged', async (c) => { L.chain = low(c); if (app.mode === 'live') await refresh(); });
+  }
+}
+setInterval(async () => {
+  if (app.busy || app.mode !== 'live' || !app.live.ready()) return;
+  try { const n = await app.live.rpc('eth_blockNumber'); if (n !== app.lastBlock) { app.lastBlock = n; await refresh(); } } catch { /* try again on the next tick */ }
+}, 4000);
+setInterval(() => { if (!app.busy && app.mode === 'demo' && app.v && app.v.trip) { app.v.now = B().now(); renderApp(); flashChanges(); } }, 15000);
+
+// ═════════ 11. Teammate links: the contract and the names ride in the part after #, which is never sent to a server ═════════
+function teammateLink() {
+  const p = new URLSearchParams({ c: app.live.addr });
+  if (Object.keys(app.names).length) p.set('n', JSON.stringify(app.names));
+  return location.origin + location.pathname + '#' + p.toString();
+}
+function readLink() {
+  const p = new URLSearchParams(location.hash.slice(1)), c = p.get('c') || '';
+  if (!/^0x[0-9a-fA-F]{40}$/.test(c)) return false;
+  let count = 0;
+  try { for (const [a, n] of Object.entries(JSON.parse(p.get('n') || '{}'))) if (/^0x[0-9a-fA-F]{40}$/.test(a) && typeof n === 'string' && n.trim()) { app.names[low(a)] = n.trim().slice(0, 24); count += 1; } } catch { /* a damaged name list just loads no names */ }
+  F.caddr = c; app.live.addr = low(c);
+  try { localStorage.setItem('splitlock.addr', c); localStorage.setItem('splitlock.names', JSON.stringify(app.names)); } catch { /* fine */ }
+  history.replaceState(null, '', location.pathname + location.search);
+  app.linkNote = `Contract ${short(low(c))}${count ? ` and ${count} ${count === 1 ? 'name' : 'names'}` : ''} loaded from the link.`;
+  return true;
+}
+
+// ═════════ 12. Start ═════════
+window.SplitLock = { app, Sim, Revert, encodeArgs, decodeArgs, decodeLog, decodeError, loadView, tourRestart, tourStep, TOURS, minDepositFor, teammateLink };
+(async () => {
+  const fromLink = readLink();
+  let wasLive = false;
+  try { wasLive = localStorage.getItem('splitlock.mode') === 'live'; } catch { /* fine */ }
+  try {
+    await tourRestart('main', 4);
+    if (fromLink || wasLive) {
+      app.mode = 'live'; app.v = null; app.prevSigs = null;
+      try { localStorage.setItem('splitlock.mode', 'live'); } catch { /* fine */ }
+      await connectLive(false); await refresh();
+      if (app.linkNote) toast('', 'Ready', app.linkNote);
+    }
+  } finally { document.body.classList.remove('booting'); }
+})();
+}
+</script>
+</body>
+</html>
