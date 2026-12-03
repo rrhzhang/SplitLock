@@ -585,7 +585,7 @@ class LiveBackend {
     const filter = { address: this.addr, topics: [null, '0x' + encWord('uint256', tripId)], toBlock: 'latest' };
     let logs;
     try { logs = await this.rpc('eth_getLogs', [{ ...filter, fromBlock: 'earliest' }]); }
-    catch { const latest = Number(await this.rpc('eth_blockNumber')); logs = await this.rpc('eth_getLogs', [{ ...filter, fromBlock: '0x' + Math.max(0, latest - 49000).toString(16) }]); }
+    catch { const latest = Number(await this.rpc('eth_blockNumber')); logs = await this.rpc('eth_getLogs', [{ ...filter, fromBlock: '0x' + Math.max(0, latest - 9000).toString(16) }]); }
     const byTx = new Map();
     for (const l of logs) {
       const ev = decodeLog(l);
