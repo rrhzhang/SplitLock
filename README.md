@@ -20,4 +20,21 @@ SplitLock is one Solidity contract on Ethereum (Sepolia testnet) that turns a gr
 
 No owner, no admin, no subscription, no daily expense cap.
 
-File map, functions, testing, status, and to-dos are in [`PLAN.md`](PLAN.md).
+## Files
+
+- `contracts/SplitLock.sol`: the smart contract
+- `tests/SplitLock.test.js`: automated tests (`contracts/test/RejectingMember.sol` is a test helper)
+- `scripts/measure-gas.js`: prints the gas used by each function
+- `demo/webapp/`: a phone-style web app for the contract (see its README)
+
+## Run the tests
+
+Requires Node.js 18 or later.
+
+```
+npm install
+npx hardhat test
+npx hardhat run scripts/measure-gas.js
+```
+
+The contract is deployed with [Remix](https://remix.ethereum.org) using its default compiler (0.8.34), with optimization on (200 runs), to the Sepolia testnet.

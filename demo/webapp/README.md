@@ -13,7 +13,9 @@ Switch modes in **Settings** (tap the avatar, top right). The app remembers the 
 
 ## Run it
 
-**On your computer:** MetaMask doesn't run on pages opened straight from a file, so serve the repo folder:
+**Demo mode only:** open `index.html` in Chrome by double-clicking it.
+
+**Live mode:** MetaMask doesn't run on pages opened straight from a file, so serve the repo folder:
 
 ```
 cd SplitLock
@@ -21,8 +23,6 @@ python3 -m http.server 8000
 ```
 
 Then open http://localhost:8000/demo/webapp/
-
-**For the whole team:** turn on GitHub Pages (repo **Settings → Pages → Deploy from a branch → `main`, `/ (root)` → Save**; only the repo owner can change Settings). The app is then at https://rrhzhang.github.io/SplitLock/demo/webapp/ for everyone, phones included.
 
 **Connect:**
 1. Tap the avatar → **Live on Sepolia** → paste the contract address → **Use** → **Connect MetaMask**.
@@ -74,7 +74,4 @@ Demo controls: **Main story** replays `demo/DEMO_SCRIPT.md` with the same number
 ## Files
 
 - `index.html`: the whole app (HTML, CSS and JavaScript in one file)
-- `SIDE_BY_SIDE.md`: setup and shot list for the Remix + app video
 - `README.md`: this file
-
-Web app and recording guide: michaelmwb
