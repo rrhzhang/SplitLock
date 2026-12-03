@@ -1,7 +1,7 @@
 {
   "name": "splitlock",
   "private": true,
-  "description": "SplitLock smart contract: automated tests (the Remix click-through is tests/TEST_PLAN.md)",
+  "description": "SplitLock smart contract and automated tests",
   "scripts": {
     "test": "hardhat test",
     "test:no-optimizer": "SPLITLOCK_OPTIMIZER=off hardhat test",

@@ -2,3 +2,4 @@ node_modules/
 artifacts/
 cache/
 gas-report.txt
+.DS_Store

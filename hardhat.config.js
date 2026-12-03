@@ -1,4 +1,4 @@
-// Hardhat runs the automated tests and gas measurements. Deployment uses Remix (see demo/REMIX_GUIDE.md).
+// Hardhat runs the automated tests and gas measurements. The contract itself is deployed with Remix.
 // Compiler defaults match Remix's; override with SOLC_VERSION, SPLITLOCK_EVM, SPLITLOCK_OPTIMIZER=off, SPLITLOCK_RUNS.
 require("@nomicfoundation/hardhat-toolbox");
 

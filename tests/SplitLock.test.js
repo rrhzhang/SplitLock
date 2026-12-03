@@ -50,9 +50,9 @@ describe("Deposit formula (minDeposit = budget ÷ people × 1.2, rounded up)", (
     const { c } = await loadFixture(deploy);
     expect(await c.BUFFER_PERCENT()).to.equal(20n);
     expect(await c.minDepositFor(F(10), 4)).to.equal(F(3));                 // 0.01 ETH, 4 people
-    expect(await c.minDepositFor(2000n * 10n ** 18n, 4)).to.equal(600n * 10n ** 18n); // "$2,000 trip → $600 each"
+    expect(await c.minDepositFor(2000n * 10n ** 18n, 4)).to.equal(600n * 10n ** 18n);
     expect(await c.minDepositFor(F(1), 2)).to.equal(ethers.parseUnits("600", "szabo"));
-    expect(await c.minDepositFor(2500, 3)).to.equal(1000n);                
+    expect(await c.minDepositFor(2500, 3)).to.equal(1000n);
   });
 
   it("rejects 0 people with a named error instead of a division panic", async () => {
@@ -260,7 +260,7 @@ describe("Input validation", () => {
 });
 
 describe("Raise vote and frozen members", () => {
-  async function partD() {
+  async function raiseVoteFixture() {
     const f = await loadFixture(deploy);
     const { c, organizer, member1, member2, ORG, M1, M2, INVITEES } = f;
     await c.connect(organizer).createTrip("Top-up vote", INVITEES, F(10), DAY, { value: F(3) });
@@ -271,7 +271,7 @@ describe("Raise vote and frozen members", () => {
   }
 
   it("raises the minimum by majority and freezes members below it", async () => {
-    const { c, organizer, member1, member2, member3, outsider, ORG, M1, M2, M3, OUT, ALL4 } = await partD();
+    const { c, organizer, member1, member2, member3, outsider, ORG, M1, M2, M3, OUT, ALL4 } = await raiseVoteFixture();
     await expect(c.connect(member2).voteRaiseMinDeposit(1, F(2)))
       .to.be.revertedWithCustomError(c, "MinDepositNotHigher").withArgs(F(3));
     await expect(c.connect(member2).voteRaiseMinDeposit(1, F(3)))
@@ -287,31 +287,24 @@ describe("Raise vote and frozen members", () => {
       .to.emit(c, "MinDepositVoteCast").withArgs(1, M1, F(5), 2, 2)
       .and.to.emit(c, "MinDepositRaised").withArgs(1, F(3), F(5));
     expect((await trip(c, 1)).minDeposit).to.equal(F(5));
-    // everyone who joined is now below 5 → frozen
     for (const who of [ORG, M1, M2]) expect((await info(c, 1, who)).frozen).to.equal(true);
-    // late joiners need the new minimum
     await expect(c.connect(member3).joinTrip(1, { value: F(3) }))
       .to.be.revertedWithCustomError(c, "DepositTooLow").withArgs(F(3), F(5));
     await c.connect(member3).joinTrip(1, { value: F(5) });
     expect((await info(c, 1, M3)).frozen).to.equal(false);
-    // The organizer and member1 top up; member2 refuses
     await c.connect(organizer).topUp(1, { value: F(2) });
     await c.connect(member1).topUp(1, { value: F(2) });
     expect((await info(c, 1, ORG)).frozen).to.equal(false);
     expect((await info(c, 1, M1)).frozen).to.equal(false);
-    // member2 can't be included, even with spending room left
-    const cole0 = await info(c, 1, M2);
-    expect(cole0.spendingRoom).to.equal(F(2));
+    // member2 is frozen even though they still have spending room
+    expect((await info(c, 1, M2)).spendingRoom).to.equal(F(2));
     await expect(c.connect(organizer).addExpense(1, F(4), ALL4, "Boat tour"))
       .to.be.revertedWithCustomError(c, "MemberFrozen").withArgs(M2, F(2));
-    // book for the other three instead
     await c.connect(organizer).addExpense(1, F(3), [ORG, M1, M3], "Boat tour");
-    // a partial top-up isn't enough
     await c.connect(member2).topUp(1, { value: F(1) });
     expect((await info(c, 1, M2)).frozen).to.equal(true);
     await expect(c.connect(organizer).addExpense(1, F(1), [ORG, M2], "Snacks"))
       .to.be.revertedWithCustomError(c, "MemberFrozen").withArgs(M2, F(1));
-    // frozen member2 still votes to settle; nothing was taken from them
     await c.connect(organizer).voteToSettle(1);
     await c.connect(member1).voteToSettle(1);
     await expect(c.connect(member2).voteToSettle(1)).to.emit(c, "TripSettled");
@@ -324,24 +317,23 @@ describe("Raise vote and frozen members", () => {
   });
 
   it("MemberFrozen reports the full top-up needed, so one top-up is enough", async () => {
-    const { c, organizer, member1, member2, ORG, M2 } = await partD();
-    // member2's share is 1 of their 3. Raise to 5: member2 is frozen.
+    const { c, organizer, member1, member2, ORG, M1, M2 } = await raiseVoteFixture();
     await c.connect(organizer).voteRaiseMinDeposit(1, F(5));
     await c.connect(member1).voteRaiseMinDeposit(1, F(5));
     await c.connect(organizer).topUp(1, { value: F(5) });
-    // A charge of 6 would take member2's share to 7: that needs 7 − 3 = 4, not just 5 − 3 = 2 to unfreeze.
+    // member2 has deposit 3 and share 1. A charge of 6 needs 7 − 3 = 4, more than the 2 needed to unfreeze.
     await expect(c.connect(organizer).addExpense(1, F(12), [ORG, M2], "Big dinner"))
       .to.be.revertedWithCustomError(c, "MemberFrozen").withArgs(M2, F(4));
     await c.connect(member2).topUp(1, { value: F(4) });
-    await c.connect(organizer).addExpense(1, F(12), [ORG, M2], "Big dinner");   // goes through on the first retry
-    // A small charge still reports just the gap to the minimum
-    await c.connect(member1).topUp(1, { value: F(0.5) });                    // member1: 3.5 < 5, frozen
-    await expect(c.connect(organizer).addExpense(1, F(1), [ORG, member1.address], "Snack"))
-      .to.be.revertedWithCustomError(c, "MemberFrozen").withArgs(member1.address, F(1.5));
+    await c.connect(organizer).addExpense(1, F(12), [ORG, M2], "Big dinner");
+    // A small charge only needs the gap to the minimum (member1 has 3.5 of 5)
+    await c.connect(member1).topUp(1, { value: F(0.5) });
+    await expect(c.connect(organizer).addExpense(1, F(1), [ORG, M1], "Snack"))
+      .to.be.revertedWithCustomError(c, "MemberFrozen").withArgs(M1, F(1.5));
   });
 
   it("topping up to the new minimum unfreezes immediately", async () => {
-    const { c, organizer, member1, member2, ORG, M1, M2 } = await partD();
+    const { c, organizer, member1, member2, ORG, M1, M2 } = await raiseVoteFixture();
     await c.connect(organizer).voteRaiseMinDeposit(1, F(5));
     await c.connect(member1).voteRaiseMinDeposit(1, F(5));
     await c.connect(organizer).topUp(1, { value: F(2) });
@@ -352,7 +344,7 @@ describe("Raise vote and frozen members", () => {
   });
 
   it("the raise is the highest amount a majority agreed to", async () => {
-    const { c, organizer, member1, member2 } = await partD();
+    const { c, organizer, member1, member2 } = await raiseVoteFixture();
     // 3 joined → 2 needed. Votes 9, 7, 6 → second-highest = 7.
     await c.connect(organizer).voteRaiseMinDeposit(1, F(9));
     await c.connect(member2).voteRaiseMinDeposit(1, F(6));
@@ -363,22 +355,21 @@ describe("Raise vote and frozen members", () => {
   });
 
   it("ignores votes at or below the current minimum; a new vote replaces the old one", async () => {
-    const { c, organizer, member1, member2 } = await partD();
+    const { c, organizer, member1, member2 } = await raiseVoteFixture();
     await c.connect(organizer).voteRaiseMinDeposit(1, F(5));
-    await c.connect(member1).voteRaiseMinDeposit(1, F(5)); // → 5
+    await c.connect(member1).voteRaiseMinDeposit(1, F(5));
     // The organizer's 5 no longer counts toward a raise above 5
     await expect(c.connect(member2).voteRaiseMinDeposit(1, F(8)))
       .to.emit(c, "MinDepositVoteCast").withArgs(1, anyValue, F(8), 1, 2)
       .and.not.to.emit(c, "MinDepositRaised");
-    // member2 changes their vote to 6; member1 agrees to 6
     await c.connect(member2).voteRaiseMinDeposit(1, F(6));
     await expect(c.connect(member1).voteRaiseMinDeposit(1, F(6)))
       .to.emit(c, "MinDepositRaised").withArgs(1, F(5), F(6));
   });
 
   it("a member who refuses can't block the raise", async () => {
-    const { c, organizer, member1, member2, M2 } = await partD();
-    // member2 votes the lowest possible raise and won't top up; the other two still pass 5
+    const { c, organizer, member1, member2, M2 } = await raiseVoteFixture();
+    // member2 votes for the smallest possible raise; the other two still pass 5
     await c.connect(member2).voteRaiseMinDeposit(1, F(3) + 1n);
     await c.connect(organizer).voteRaiseMinDeposit(1, F(5));
     await expect(c.connect(member1).voteRaiseMinDeposit(1, F(5)))
@@ -387,7 +378,7 @@ describe("Raise vote and frozen members", () => {
   });
 
   it("a frozen member can still log what they paid for others and dispute charges", async () => {
-    const { c, organizer, member1, member2, ORG, M1, M2 } = await partD();
+    const { c, organizer, member1, member2, ORG, M1, M2 } = await raiseVoteFixture();
     await c.connect(organizer).voteRaiseMinDeposit(1, F(5));
     await c.connect(member1).voteRaiseMinDeposit(1, F(5));
     await c.connect(organizer).topUp(1, { value: F(2) });
@@ -400,7 +391,7 @@ describe("Raise vote and frozen members", () => {
   });
 
   it("raising doesn't touch existing charges or votes to settle", async () => {
-    const { c, organizer, member1, ORG, M1, M2 } = await partD();
+    const { c, organizer, member1, ORG, M1, M2 } = await raiseVoteFixture();
     const before = await Promise.all([ORG, M1, M2].map((w) => info(c, 1, w)));
     await c.connect(organizer).voteToSettle(1);
     await c.connect(organizer).voteRaiseMinDeposit(1, F(5));
@@ -414,14 +405,14 @@ describe("Raise vote and frozen members", () => {
   });
 
   it("can't vote after settlement", async () => {
-    const { c, organizer, member1 } = await partD();
+    const { c, organizer, member1 } = await raiseVoteFixture();
     await c.connect(organizer).voteToSettle(1);
     await c.connect(member1).voteToSettle(1);
     await expect(c.connect(organizer).voteRaiseMinDeposit(1, F(5))).to.be.revertedWithCustomError(c, "TripNotOpen");
   });
 
   it("not-yet-joined invitees can't vote and don't count", async () => {
-    const { c, member3, M3 } = await partD();
+    const { c, member3, M3 } = await raiseVoteFixture();
     await expect(c.connect(member3).voteRaiseMinDeposit(1, F(5)))
       .to.be.revertedWithCustomError(c, "NotAMember").withArgs(M3);
   });
@@ -456,7 +447,7 @@ describe("Payout safety", () => {
     await expect(bad.withdraw(1)).to.be.revertedWithCustomError(c, "TransferFailed");
     await expect(c.connect(organizer).withdraw(1)).to.emit(c, "Withdrawn").withArgs(1, ORG, F(4));
     await expect(c.connect(member1).withdraw(1)).to.emit(c, "Withdrawn").withArgs(1, M1, F(4));
-    expect((await info(c, 1, badAddr)).withdrawn).to.equal(false); // the failed attempt rolled back, so it can retry later
+    expect((await info(c, 1, badAddr)).withdrawn).to.equal(false); // failed transfer rolled back
   });
 });
 
@@ -493,7 +484,7 @@ describe("Invariant: random trips always balance and empty out", () => {
             if (parts.length) { await c.connect(payer).addExpense(t, F(1 + rand(8)), parts, "x"); ok.added++; }
           }
         } catch (e) {
-          // Only the reverts the rules call for are allowed here.
+          // Only these rule-based reverts are expected.
           const allowed = ["MemberFrozen", "InsufficientDeposit", "NotPayer", "ExpenseNotActive"];
           expect(allowed.some((name) => String(e.message).includes(name)), e.message).to.equal(true);
           if (String(e.message).includes("MemberFrozen")) ok.frozenBlocked++;
@@ -505,7 +496,7 @@ describe("Invariant: random trips always balance and empty out", () => {
       expect((await trip(c, t)).pot).to.equal(0n);
     }
     expect(await ethers.provider.getBalance(await c.getAddress())).to.equal(0n);
-    // Make sure the random walk actually exercised every path, not just reverts.
+    // Each action type must have succeeded several times, not only reverted.
     for (const [k, v] of Object.entries(ok)) expect(v, k).to.be.greaterThan(3);
   });
 });
