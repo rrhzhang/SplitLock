@@ -1,31 +1,14 @@
 # SplitLock
-### Splitwise that actually collects. *Split it. Lock it. Settle it.*
 
 Team: Ronald Zhang · Cole Parker · Heather Partridge · Michael Bell (Section A)
-
----
-
-## The problem (the failure of traditional finance we address)
-On group trips, one person fronts the Airbnb, the car, and the dinner, then spends weeks chasing everyone for their share. Apps like Splitwise **track** who owes what, and Venmo or Zelle **move** money, but **nothing makes anyone pay**. In Zelle's 2026 survey, 76% of Gen Z who covered a group expense were never fully repaid, and 47% went into debt covering group costs. (Details and sources are in [`docs/RESEARCH.md`](docs/RESEARCH.md).)
-
-## The fix
-SplitLock is one Solidity contract on Ethereum (Sepolia testnet) that turns a group's IOUs into **guaranteed settlement**:
-
-1. **Lock:** each friend joins a trip by depositing ETH into the contract. The organizer enters the estimated budget, and the contract sets the minimum deposit to budget ÷ people + 20%. Unused money comes back.
-2. **Log:** whoever pays for something logs it, split equally or by exact amounts. For big purchases: **log first, buy second**, so the payer knows everyone is covered before spending anything.
-3. **Guarantee:** no one can ever be charged more than they deposited. If a charge would go over, the contract blocks it until that person tops up. If the trip runs over budget, a majority can vote to raise everyone's minimum deposit. Anyone who refuses to top up is frozen: they don't owe anything, but the contract won't let them be added to new expenses.
-4. **Dispute:** fake expense? If most of the people charged dispute it, it's cancelled automatically.
-5. **Settle:** a majority vote closes the trip, or anyone can close it after the deadline.
-6. **Withdraw:** everyone pulls out `deposit + what they paid − their share`. The payouts always add up to exactly what went in.
-
-No owner, no admin, no subscription, no daily expense cap.
 
 ## Files
 
 - `contracts/SplitLock.sol`: the smart contract
-- `tests/SplitLock.test.js`: automated tests (`contracts/test/RejectingMember.sol` is a test helper)
+- `tests/SplitLock.test.js`: automated tests
+- `contracts/test/RejectingMember.sol`: a test helper (a wallet that refuses ETH)
 - `scripts/measure-gas.js`: prints the gas used by each function
-- `demo/webapp/`: a phone-style web app for the contract (see its README)
+- `demo/webapp/index.html`: a phone-style web app for the contract (details in `demo/webapp/README.md`)
 
 ## Run the tests
 
@@ -37,4 +20,14 @@ npx hardhat test
 npx hardhat run scripts/measure-gas.js
 ```
 
-The contract is deployed with [Remix](https://remix.ethereum.org) using its default compiler (0.8.34), with optimization on (200 runs), to the Sepolia testnet.
+## Deploy in Remix
+
+1. Open https://remix.ethereum.org and upload `contracts/SplitLock.sol`.
+2. **Solidity Compiler:** keep the default compiler (0.8.34). Under Advanced configurations, tick **Enable optimization** (200 runs), then compile.
+3. **Deploy & Run:** pick **Remix VM** to try it locally, or **Browser Extension → Sepolia Testnet – MetaMask** for the testnet. Enter `120` next to **Deploy** and click Deploy.
+4. For payable functions (`createTrip`, `joinTrip`, `topUp`), enter the ETH amount in the **Value** box before calling.
+
+## Run the web app
+
+- **Demo mode** (no wallet needed): double-click `demo/webapp/index.html` to open it in Chrome.
+- **Live mode** (a contract deployed on Sepolia, with MetaMask): from this folder, run `python3 -m http.server 8000`, open http://localhost:8000/demo/webapp/, then tap the avatar → **Live on Sepolia** → paste the contract address → **Connect MetaMask**.
